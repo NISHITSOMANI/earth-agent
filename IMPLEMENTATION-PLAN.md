@@ -132,7 +132,16 @@ Task line format (used by the issue script):
 - [ ] **P0-11** | infra | Record architecture decisions and confirm or change them | 0.5d | P0-06, P0-07 | ADRs 0001–0009 merged; §2.2 updated
 
 **Exit gate G0:** P0-05, P0-06 and P0-07 complete; measured data volume fits the disk and free-tier limits; one Apache-2.0-licensed local model meets ≥ 80% valid structured plans on a held-out set, grading all seven fields.
-**If G0 fails:** the deterministic parser becomes the only planner (it is already the production path per ADR 0008), or revisit hosting.
+
+> **G0 status (2026-12-14): the model criterion FAILED, deliberately and informatively.**
+> `qwen3.5:2b` scored **11/22 (50%)** on the held-out set with a **28.5 s median** latency
+> ([ADR 0007](docs/decisions/0007-planner-model-and-decoding.md)). The gate's own fallback therefore
+> applies: **the deterministic parser becomes the planner**, which is already the production path under
+> ADR 0008 because no free tier can host a model at all. Data volume passed comfortably — 3.6 GB for
+> 25 years of both variables against ~34 GB free.
+>
+> This is the gate working as intended. It converted "a local model will probably do" into a measured
+> "it will not", before Phase 3 was built around it.
 
 ### Phase 1 — Data layer (weeks 3–7)
 

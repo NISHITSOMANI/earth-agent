@@ -57,6 +57,51 @@ decoding does not exist — constrained measured *faster* than unconstrained.
   an MoE activating ~1B parameters could give 7B-class accuracy at 1B-class speed. Worth benchmarking on
   AC power. Not adopted now because it is unverified on this hardware.
 
+## Measured on the held-out set (2026-12-14)
+
+`qwen3.5:2b-q4_K_M`, 22 of 24 questions (the run was stopped early), on AC power with 1.83 GB free RAM,
+grading **all seven fields**:
+
+| | |
+|---|---|
+| **Exact match (7/7 fields)** | **11/22 — 50%** |
+| Latency | min 16.1 s, **median 28.5 s**, max 50.8 s |
+| Total model time | 658 s for 22 questions |
+
+Field-level failures:
+
+| Field | Failures |
+|---|---|
+| `operation` | **5** |
+| `baseline` | **4** |
+| `start_date` | 3 |
+| `end_date` | 3 |
+| `region_type`, `region`, `variable` | 1 each |
+
+**`operation` and `baseline` account for 9 of the 18 field errors** — exactly the two fields the earlier
+bake-off's harness failed to grade properly. The failures cluster on anomaly phrasings ("compare with
+normal", "the normal of the previous 20 years", "hotter than usual") and on distinguishing a time series
+from an aggregate ("through September", "minimum temperatures through December").
+
+**This does not meet the ≥80% gate in G0, and it is not close.** Two conclusions follow:
+
+1. **The model cannot be the primary planner.** At 50% all-field accuracy, half of all answers would carry
+   a wrong period, operation or baseline — and a wrong baseline silently distorts every anomaly, which is
+   the product's headline feature.
+2. **A median of 28.5 s makes the latency budget untenable** even if accuracy improved. That is roughly
+   half the 60-second end-to-end budget consumed before any NASA data is touched. Measured under memory
+   pressure (1.83 GB free against a 1.9 GB model), so it is pessimistic — but not by the factor that
+   would be needed.
+
+This confirms, from measurement rather than inference, the decision already taken in
+[ADR 0008](0008-hosting-and-commercial-posture.md): **the deterministic parser is the production
+planner**, and the model is at best a fallback for phrasings the rules miss. P3-03 is correctly scoped
+as the production path rather than an optimisation.
+
+A caveat worth stating plainly: the two most-failed fields are also the two most *rule-shaped*.
+"The N-year average ends the year before the query" is a mechanical rule a parser gets right every time
+and a 2B model gets wrong four times in 22. That is an argument for the rules, not against the schema.
+
 ## Consequences
 
 - **Unverified:** every measurement was taken on battery under memory pressure. P0-07 is not closed until

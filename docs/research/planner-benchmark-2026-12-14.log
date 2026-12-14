@@ -1,0 +1,29 @@
+﻿host: on AC (78%), 1.83 GB free of 16.85
+  WARNING: only 1.83 GB RAM free. Inference will page and latency
+  figures will be pessimistic. Close other applications for a clean run.
+questions: 24   models available: 2
+
+running qwen3.5:2b-q4_K_M  [Apache License]
+  warming up qwen3.5:2b-q4_K_M ...
+  ok   PQ01   19.7s
+  ok   PQ02   27.9s
+  ok   PQ03   36.2s
+  FAIL PQ04   34.6s  wrong: operation, baseline
+  FAIL PQ05   25.0s  wrong: start_date, operation
+  ok   PQ06   18.3s
+  ok   PQ07   23.5s
+  ok   PQ08   28.5s
+  ok   PQ09   20.2s
+  FAIL PQ10   16.1s  wrong: end_date
+  FAIL PQ11   20.0s  wrong: region_type
+  FAIL PQ12   23.6s  wrong: region, start_date, end_date
+  FAIL PQ13   29.2s  wrong: start_date, end_date
+  FAIL PQ14   41.5s  wrong: variable, baseline
+  FAIL PQ15   50.8s  wrong: operation
+  ok   PQ16   50.4s
+  FAIL PQ17   48.5s  wrong: operation, baseline
+  ok   PQ18   32.7s
+  ok   PQ19   30.6s
+  ok   PQ20   36.3s
+  FAIL PQ21   26.1s  wrong: operation
+  FAIL PQ22   18.1s  wrong: baseline
