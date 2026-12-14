@@ -49,8 +49,8 @@ substitutes a different dataset returns a confident wrong answer, which is worse
 Requires **Python 3.12+** (see [ADR 0002](docs/decisions/0002-target-python-3-12.md)) and Git.
 
 ```bash
-git clone https://github.com/NISHITSOMANI/nasa-earth-data-agent.git
-cd nasa-earth-data-agent
+git clone https://github.com/NISHITSOMANI/earth-agent.git
+cd earth-agent
 
 # Create the virtual environment from a 3.12 interpreter.
 # On Windows with Anaconda, that is usually:
@@ -104,11 +104,21 @@ data/                 Local data (git-ignored)
 
 ## A note on the name
 
-"Earth Agent" is the working name. This project is **not affiliated with, endorsed by, or sponsored by
-NASA**. It reads publicly available NASA Earth science data and cites it. Naming and attribution are
-being checked against NASA's branding guidance before any public release.
+"Earth Agent" is a working name, chosen because it is neutral and available
+([ADR 0009](docs/decisions/0009-project-naming.md)). This project is **not affiliated with, endorsed by,
+or sponsored by NASA**. It reads publicly available NASA Earth science data and cites it. NASA's
+branding rules bar third-party products from carrying NASA's name, and this project respects that.
+
+## Non-commercial
+
+**v1 is a non-commercial project** ([ADR 0008](docs/decisions/0008-hosting-and-commercial-posture.md)).
+It runs entirely on free hosting tiers whose terms permit personal and non-commercial use only. The NASA
+data itself carries no such restriction — this is a constraint of the hosting, chosen deliberately so the
+project can ship without a budget.
 
 ## Licence
 
-Apache-2.0. NASA Earth science data is separately subject to NASA's own data use policy; the product
-cites every dataset it uses.
+Apache-2.0 for the code. NASA Earth science data is separately subject to NASA's own data use policy, and
+the product cites every dataset it uses. Administrative boundary data carries its own, separate licence —
+see [ADR 0006](docs/decisions/0006-boundary-source-and-district-key.md), which is the constraint that
+actually governs what may be done with derived district statistics.

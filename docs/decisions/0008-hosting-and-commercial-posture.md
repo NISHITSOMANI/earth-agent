@@ -1,6 +1,6 @@
 # 8. Hosting, and the commercial posture it forces
 
-- **Status:** **Proposed — needs a decision from the project owner**
+- **Status:** Accepted — **Option A, non-commercial v1**
 - **Date:** 2026-12-14
 - **Phase:** D-HOST, D-LLM-PROD
 - **Evidence:** [Phase 0 research findings §6](../research/phase0-findings.md)
@@ -34,9 +34,14 @@ and the credibility, and defer revenue entirely. Revisit when there is evidence 
 ($5/month) or Fly.io `shared-cpu-1x` 512 MB ($3.69/month), both always-on. Cloudflare R2 and GitHub
 Actions stay free either way.
 
-Option A is recommended for v1: it matches the stated budget, and the feasibility report already found
-that revenue is 6–12 months away through a slow, relationship-driven segment. Under Option A the
-non-commercial constraint must be stated plainly in the README, not left implicit.
+**Decided: Option A.** It matches the stated budget, and the feasibility report already put revenue
+6–12 months away through a slow, relationship-driven segment. Paying for hosting before there is any
+evidence of willingness to pay would be spending to preserve an option we cannot yet exercise.
+
+The non-commercial constraint is therefore a real constraint on v1, not a formality, and is stated
+plainly in the README rather than left implicit. Going commercial later means moving off Vercel Hobby
+(Fly.io at $3.69/month or Railway at $5/month are the cheapest always-on options) — a contained change,
+because nothing in the application depends on Vercel specifically.
 
 ## Constraints that apply either way
 

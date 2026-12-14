@@ -235,6 +235,7 @@ Task line format (used by the issue script):
 - [ ] **P7-02** | infra | Launch: landing page, status page, production deploy | 1.5d | G6 | Production URL live; status page reachable
 - [ ] **P7-03** | infra | Post-launch watch week and hotfix process | 1d | P7-02 | Incident process documented; on-call routine set
 - [ ] **P7-04** | product | Plan v1.5: HLS/MODIS, MCP endpoint, batch API, paid tiers | 0.5d | P7-02 | v1.5 backlog created from the §4 "not in v1.0" list
+- [ ] **P7-05** | legal | Final consumer brand: clear a name against the IP India and USPTO registries | 0.5d | P7-01 | Name cleared by a trademark search of the official registries, not aggregators; ADR 0009 superseded
 
 **Exit gate G7:** v1.0 live, U1–U10 verified, post-launch review written.
 
@@ -269,8 +270,8 @@ Planned 129.5 days of 130 available. If you fall behind, **cut in this order** (
 
 | ID | Decision | Needed by | Options |
 |---|---|---|---|
-| **D-NAME** | **The product and public repo name. "NASA Earth Data Agent" is exposure under 51 U.S.C. § 20141 and NASA's Advertising Guidelines** | **Before any public push** | **OPEN — blocks public release.** [ADR 0009](docs/decisions/0009-project-naming.md) |
-| **D-COMMERCIAL** | **Commercial or non-commercial? Vercel Hobby ToS §4 forbids commercial use, and the PRD's paid tiers assume it** | **Before P4-13** | **OPEN.** (A) non-commercial on free tiers, or (B) ~$4–20/mo paid. ADR 0008 |
+| D-NAME | The product and public repo name | ~~push~~ | **Resolved:** `earth-agent` as the working name; distinctive candidates were all contested. Final brand deferred to P7-05. [ADR 0009](docs/decisions/0009-project-naming.md) |
+| D-COMMERCIAL | Commercial or non-commercial for v1? | ~~P4-13~~ | **Resolved: non-commercial v1.** Keeps Vercel Hobby and the whole free stack legitimate. Revisit when there is evidence of willingness to pay. ADR 0008 |
 | D-LLM-PROD | Where does the planner run in production? | ~~G3~~ | **Resolved:** deterministic parser. Ollama runs on no free tier, and Ollama Cloud has no structured output. ADR 0008 |
 | D-HOST | Backend host | ~~P4-13~~ | **Resolved:** Vercel Hobby Python runtime (2 GB, 300 s, no sleep) + GitHub Actions cron. ADR 0008 |
 | D-GEO | Boundary source | ~~P0-10~~ | **Resolved:** ramSeraph `LGD_Districts` (CC0), with a surrogate key. [ADR 0006](docs/decisions/0006-boundary-source-and-district-key.md) |
