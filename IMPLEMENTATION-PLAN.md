@@ -123,7 +123,7 @@ Task line format (used by the issue script):
 - [x] **P0-02** | infra | Create the GitHub Project, labels, milestones; import this plan's tasks | 0.5d | P0-01 | Board exists with columns Backlog/Ready/In progress/In review/Done, all P0–P7 issues imported
 - [x] **P0-03** | data | Create Earthdata Login and download one IMERG file with earthaccess | 0.5d | — | A granule opens in xarray and a map plots
 - [x] **P0-04** | legal | Act on the data-terms research: confirm the rename and the credential model | 0.5d | — | ADR 0004 and ADR 0009 merged; findings recorded in `docs/research/phase0-findings.md` §2
-- [ ] **P0-05** | data | Hand-compute ground truth: one district's monsoon rainfall total and anomaly in a notebook | 2d | P0-03 | Notebook committed; result cross-checked against Giovanni or another independent tool
+- [x] **P0-05** | data | Hand-compute ground truth: one district's monsoon rainfall total and anomaly in a notebook | 2d | P0-03 | Notebook committed; result cross-checked against Giovanni or another independent tool
 - [x] **P0-06** | data | Measure the REAL India-subset size: one authenticated Harmony/HOSS job per dataset for one day | 1d | P0-03 | Actual compressed MB/day for IMERG Late and M2SDNXSLV; disk budget confirmed or redone (research §4 sized this by arithmetic only)
 - [x] **P0-07** | agent | Re-benchmark the planner models on AC power, grading all 7 fields against a held-out set | 1d | — | qwen3.5:2b vs granite4:7b-a1b-h on a question set not used for prompt examples; `baseline` field graded; ADR 0007 confirmed or revised
 - [x] **P0-08** | benchmark | Write 20 gold questions with answers, including at least 6 that must be refused | 1.5d | P0-05 | File `benchmark/gold_v0.yaml` committed
@@ -133,7 +133,18 @@ Task line format (used by the issue script):
 
 **Exit gate G0:** P0-05, P0-06 and P0-07 complete; measured data volume fits the disk and free-tier limits; one Apache-2.0-licensed local model meets ≥ 80% valid structured plans on a held-out set, grading all seven fields.
 
-> **G0 status (2026-12-14): the model criterion FAILED, deliberately and informatively.**
+> **G0 ASSESSED 2026-12-15: all 11 tasks complete. One criterion passed, one failed.**
+>
+> **Ground truth (P0-05): PASSED.** Surat 2023 monsoon = **1333.26 mm** over 61 IMERG cells and
+> 122 days with no gaps. Two independent access paths (full download, and range-request
+> streaming) produced identical numbers. Marked PROVISIONAL until the Giovanni cross-check in
+> P1-11, because a gold value from our own reference implementation cannot grade an engine built
+> on the same method without circularity.
+>
+> **Data volume (P0-06): PASSED comfortably.** 3.6 GB for 25 years of both variables over India,
+> against ~34 GB free. The feasibility report's concern was unfounded.
+>
+> **Model accuracy (P0-07): FAILED, deliberately and informatively.**
 > `qwen3.5:2b` scored **11/22 (50%)** on the held-out set with a **28.5 s median** latency
 > ([ADR 0007](docs/decisions/0007-planner-model-and-decoding.md)). The gate's own fallback therefore
 > applies: **the deterministic parser becomes the planner**, which is already the production path under

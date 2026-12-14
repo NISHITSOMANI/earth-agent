@@ -34,8 +34,36 @@ answerable:
     question: "How much rain fell in Surat district during the 2023 monsoon?"
     spec: {variable: precipitation, region: Surat, region_type: district,
            start_date: "2023-06-01", end_date: "2023-09-30", operation: total}
-    expect: {value: null, units: mm, tolerance_pct: 2.0}
-    ground_truth: {method: null, computed_by: null, computed_on: null}
+    expect: {value: 1333.26, units: mm, tolerance_pct: 2.0}
+    ground_truth:
+      method: >
+        Area-weighted mean of the 61 IMERG cells intersecting the district
+        polygon, each weighted by intersection area x cos(latitude); daily means
+        summed over 122 days. Computed by tools/ground_truth.py on
+        GPM_3IMERGDL v07 granules read over HTTP range requests.
+      computed_by: "tools/ground_truth.py (P0-05)"
+      computed_on: 2026-12-15
+      status: PROVISIONAL
+      verified_against: pending
+      detail:
+        n_cells: 61
+        n_days: 122
+        missing_days: 0
+        daily_mean_mm: 10.928
+        wettest_day: {date: "2023-09-16", mm: 89.83}
+        monthly_mm: {"2023-06": 284.84, "2023-07": 595.33,
+                     "2023-08": 39.92, "2023-09": 413.17}
+      caveat: >
+        PROVISIONAL until cross-checked in Giovanni (task P1-11). This number was
+        produced by our own reference implementation. If the P2 engine is built on
+        the same method and then graded against it, the benchmark confirms only
+        that the engine reproduces our method - not that the method is correct.
+        Independent verification is what breaks that circularity.
+      sanity_signal: >
+        August totals 39.92 mm against July's 595.33 mm. That collapse is
+        consistent with reports that August 2023 was India's driest on record,
+        which is weak evidence the pipeline is reading real signal. Weak, not
+        conclusive: it is not a substitute for P1-11.
 
   - id: G02
     question: "What was the total rainfall in Latur district in the 2022 monsoon?"

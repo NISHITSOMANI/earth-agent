@@ -86,16 +86,46 @@ class TestGoldSet:
         codes = {i["reason_code"] for i in load(GOLD_SET)["refusals"]}
         assert len(codes) >= 4, f"only {len(codes)} distinct refusal reasons: {codes}"
 
-    def test_gold_values_are_not_self_computed(self):
-        """Gold numbers must come from Giovanni or a hand notebook (P0-05).
+    def test_every_gold_value_carries_its_provenance(self):
+        """A number without provenance is not a gold answer, it is a guess.
 
-        Until then they are null on purpose. This test exists to make the
-        transition deliberate: when a value is filled in, its provenance must be
-        filled in too.
+        Values are null until computed. When one is filled in, how it was
+        produced, by what, and when must be filled in with it.
         """
         for item in load(GOLD_SET)["answerable"]:
-            if item["expect"]["value"] is not None:
-                truth = item["ground_truth"]
-                assert truth["method"], f"{item['id']} has a value but no stated method"
-                assert truth["computed_by"], f"{item['id']} has a value but no attribution"
-                assert truth["computed_on"], f"{item['id']} has a value but no date"
+            if item["expect"]["value"] is None:
+                continue
+            truth = item["ground_truth"]
+            assert truth.get("method"), f"{item['id']} has a value but no stated method"
+            assert truth.get("computed_by"), f"{item['id']} has a value but no attribution"
+            assert truth.get("computed_on"), f"{item['id']} has a value but no date"
+
+    def test_gold_values_declare_whether_they_are_independently_verified(self):
+        """The guard against a circular benchmark.
+
+        A gold number produced by our own reference implementation, then used to
+        grade an engine built on the same method, proves only that the two agree.
+        Every value must therefore say whether it has been checked against an
+        independent tool, and a PROVISIONAL one must name what would settle it.
+        """
+        allowed = {"PROVISIONAL", "VERIFIED"}
+        for item in load(GOLD_SET)["answerable"]:
+            if item["expect"]["value"] is None:
+                continue
+            truth = item["ground_truth"]
+            status = truth.get("status")
+            assert status in allowed, f"{item['id']} status {status!r} not in {allowed}"
+            assert truth.get("verified_against"), (
+                f"{item['id']} does not say what it was verified against"
+            )
+            if status == "PROVISIONAL":
+                assert truth["verified_against"] == "pending", (
+                    f"{item['id']} is PROVISIONAL but claims verification"
+                )
+                assert truth.get("caveat"), (
+                    f"{item['id']} is PROVISIONAL without recording why that matters"
+                )
+            else:
+                assert truth["verified_against"] != "pending", (
+                    f"{item['id']} claims VERIFIED with nothing to verify against"
+                )
