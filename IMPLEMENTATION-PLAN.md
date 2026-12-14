@@ -120,7 +120,7 @@ Task line format (used by the issue script):
 **Purpose:** turn the PRD's assumptions into measured facts before building on them.
 
 - [x] **P0-01** | infra | Create repo, folder layout, linting, tests and CI | 1d | — | CI runs lint and a sample test on every push
-- [ ] **P0-02** | infra | Create the GitHub Project, labels, milestones; import this plan's tasks | 0.5d | P0-01 | Board exists with columns Backlog/Ready/In progress/In review/Done, all P0–P7 issues imported
+- [x] **P0-02** | infra | Create the GitHub Project, labels, milestones; import this plan's tasks | 0.5d | P0-01 | Board exists with columns Backlog/Ready/In progress/In review/Done, all P0–P7 issues imported
 - [x] **P0-03** | data | Create Earthdata Login and download one IMERG file with earthaccess | 0.5d | — | A granule opens in xarray and a map plots
 - [x] **P0-04** | legal | Act on the data-terms research: confirm the rename and the credential model | 0.5d | — | ADR 0004 and ADR 0009 merged; findings recorded in `docs/research/phase0-findings.md` §2
 - [ ] **P0-05** | data | Hand-compute ground truth: one district's monsoon rainfall total and anomaly in a notebook | 2d | P0-03 | Notebook committed; result cross-checked against Giovanni or another independent tool
