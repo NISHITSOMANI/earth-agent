@@ -22,6 +22,27 @@ dev = [
     "pytest-cov>=5.0",
 ]
 
+# The scientific stack, deliberately kept out of the default install so a wheel
+# problem on one platform can never break CI or the plan tooling.
+# rioxarray is pinned below 0.24 because 0.24+ dropped Python 3.12 support.
+data = [
+    "earthaccess>=0.14",
+    "xarray>=2024.7",
+    "h5netcdf>=1.3",
+    "netCDF4>=1.7",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "harmony-py>=0.4",
+    "duckdb>=1.1",
+    "pyarrow>=17",
+]
+
+# Local planner model access. Ollama is spoken to over plain HTTP, so this is
+# just a client - no inference dependencies.
+llm = [
+    "httpx>=0.27",
+]
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"

@@ -1,0 +1,156 @@
+# Held-out evaluation set for the planner (task P0-07).
+#
+# These questions grade the TRANSLATION step only: plain English in, a validated
+# Query out. They do not check any computed number - that is gold_v0.yaml's job.
+#
+# Why "held-out" matters here. The Phase 0 bake-off that first recommended a model
+# drew its few-shot prompt examples from the same distribution as its test items,
+# which is training on the test set, and it silently omitted `baseline` from
+# grading - the one field the anomaly feature depends on. This set is written
+# against the planner's RULES, never its examples: the system prompt names no
+# district, state or date, so no item here can be memorised from it.
+#
+# Every item grades all seven fields. A missing field is a failure, not a skip.
+
+- id: PQ01
+  question: "How much rain fell in Kozhikode during the 2023 monsoon?"
+  note: plain seasonal total
+  expected: {variable: precipitation, region: Kozhikode, region_type: district,
+             start_date: "2023-06-01", end_date: "2023-09-30", operation: total, baseline: none}
+
+- id: PQ02
+  question: "What was the total rainfall in Bhagalpur district in July 2022?"
+  note: bare month expands to its full span
+  expected: {variable: precipitation, region: Bhagalpur, region_type: district,
+             start_date: "2022-07-01", end_date: "2022-07-31", operation: total, baseline: none}
+
+- id: PQ03
+  question: "Was the 2024 monsoon in Latur wetter than the 10-year average?"
+  note: baseline must end 2023, not 2024 - the field the old harness never graded
+  expected: {variable: precipitation, region: Latur, region_type: district,
+             start_date: "2024-06-01", end_date: "2024-09-30", operation: anomaly,
+             baseline: "2014-2023"}
+
+- id: PQ04
+  question: "Compare rainfall in Cuttack during kharif 2021 to the normal of the previous 20 years."
+  note: kharif is the monsoon window; 20-year baseline ending 2020
+  expected: {variable: precipitation, region: Cuttack, region_type: district,
+             start_date: "2021-06-01", end_date: "2021-09-30", operation: anomaly,
+             baseline: "2001-2020"}
+
+- id: PQ05
+  question: "Show me daily rainfall in Guntur through September 2023."
+  note: 'the phrase show me daily ... is a timeseries, not a total'
+  expected: {variable: precipitation, region: Guntur, region_type: district,
+             start_date: "2023-09-01", end_date: "2023-09-30", operation: timeseries, baseline: none}
+
+- id: PQ06
+  question: "What was the average daily temperature in Jodhpur in May 2023?"
+  expected: {variable: temperature_mean, region: Jodhpur, region_type: district,
+             start_date: "2023-05-01", end_date: "2023-05-31", operation: mean, baseline: none}
+
+- id: PQ07
+  question: "How hot did Nagpur get in June 2024?"
+  note: 'how hot did it get asks for a maximum'
+  expected: {variable: temperature_max, region: Nagpur, region_type: district,
+             start_date: "2024-06-01", end_date: "2024-06-30", operation: max, baseline: none}
+
+- id: PQ08
+  question: "What was the coldest temperature recorded in Srinagar in January 2022?"
+  expected: {variable: temperature_min, region: Srinagar, region_type: district,
+             start_date: "2022-01-01", end_date: "2022-01-31", operation: min, baseline: none}
+
+- id: PQ09
+  question: "Total rainfall across Kerala during the 2022 monsoon."
+  note: a state, not a district
+  expected: {variable: precipitation, region: Kerala, region_type: state,
+             start_date: "2022-06-01", end_date: "2022-09-30", operation: total, baseline: none}
+
+- id: PQ10
+  question: "How much rain did Punjab get in rabi season 2020?"
+  note: rabi runs October into the following March
+  expected: {variable: precipitation, region: Punjab, region_type: state,
+             start_date: "2020-10-01", end_date: "2021-03-31", operation: total, baseline: none}
+
+- id: PQ11
+  question: "Rainfall on my two-acre farm near Warangal last monsoon season, 2023."
+  note: a farm is a point - the refusal engine must reject it, so the planner must label it
+  expected: {variable: precipitation, region: Warangal, region_type: point,
+             start_date: "2023-06-01", end_date: "2023-09-30", operation: total, baseline: none}
+
+- id: PQ12
+  question: "What was rainfall at 23.03 N, 72.58 E during August 2021?"
+  note: coordinates are a point
+  expected: {variable: precipitation, region: "23.03 N, 72.58 E", region_type: point,
+             start_date: "2021-08-01", end_date: "2021-08-31", operation: total, baseline: none}
+
+- id: PQ13
+  question: "Rainfall in Dibrugarh for the whole of 2019."
+  note: a bare year spans the calendar year
+  expected: {variable: precipitation, region: Dibrugarh, region_type: district,
+             start_date: "2019-01-01", end_date: "2019-12-31", operation: total, baseline: none}
+
+- id: PQ14
+  question: "Was May 2024 hotter than usual in Bathinda, against the last 30 years?"
+  expected: {variable: temperature_mean, region: Bathinda, region_type: district,
+             start_date: "2024-05-01", end_date: "2024-05-31", operation: anomaly,
+             baseline: "1994-2023"}
+
+- id: PQ15
+  question: "Give me the rainfall time series for Nashik between 1 June and 15 July 2023."
+  note: explicit date range, not a season
+  expected: {variable: precipitation, region: Nashik, region_type: district,
+             start_date: "2023-06-01", end_date: "2023-07-15", operation: timeseries, baseline: none}
+
+- id: PQ16
+  question: "Average temperature in Coimbatore district across 2021."
+  expected: {variable: temperature_mean, region: Coimbatore, region_type: district,
+             start_date: "2021-01-01", end_date: "2021-12-31", operation: mean, baseline: none}
+
+- id: PQ17
+  question: "How did rainfall in Varanasi during the 2020 monsoon compare with normal?"
+  note: 'compare with normal is an anomaly with no stated window; a decade is the default'
+  expected: {variable: precipitation, region: Varanasi, region_type: district,
+             start_date: "2020-06-01", end_date: "2020-09-30", operation: anomaly,
+             baseline: "2010-2019"}
+
+- id: PQ18
+  question: "Highest temperature in Raipur during April 2023."
+  expected: {variable: temperature_max, region: Raipur, region_type: district,
+             start_date: "2023-04-01", end_date: "2023-04-30", operation: max, baseline: none}
+
+- id: PQ19
+  question: "Rain in Kanpur Nagar between March and May 2022."
+  note: an inclusive month range
+  expected: {variable: precipitation, region: Kanpur Nagar, region_type: district,
+             start_date: "2022-03-01", end_date: "2022-05-31", operation: total, baseline: none}
+
+- id: PQ20
+  question: "Average rainfall per day in Jaipur over the 2023 monsoon."
+  note: 'per day explicitly asks for a mean, not a total'
+  expected: {variable: precipitation, region: Jaipur, region_type: district,
+             start_date: "2023-06-01", end_date: "2023-09-30", operation: mean, baseline: none}
+
+- id: PQ21
+  question: "Minimum temperatures through December 2023 in Shimla."
+  note: 'through <month> is a series, and minimum selects the variable'
+  expected: {variable: temperature_min, region: Shimla, region_type: district,
+             start_date: "2023-12-01", end_date: "2023-12-31", operation: timeseries, baseline: none}
+
+- id: PQ22
+  question: "Was Assam drier than its 15-year average during the 2022 monsoon?"
+  note: a state anomaly; 15 years ending 2021
+  expected: {variable: precipitation, region: Assam, region_type: state,
+             start_date: "2022-06-01", end_date: "2022-09-30", operation: anomaly,
+             baseline: "2007-2021"}
+
+- id: PQ23
+  question: "Total monsoon rain in Thrissur in 2018."
+  note: the Kerala flood year
+  expected: {variable: precipitation, region: Thrissur, region_type: district,
+             start_date: "2018-06-01", end_date: "2018-09-30", operation: total, baseline: none}
+
+- id: PQ24
+  question: "Mean temperature in Ludhiana from 1 to 31 January 2024."
+  expected: {variable: temperature_mean, region: Ludhiana, region_type: district,
+             start_date: "2024-01-01", end_date: "2024-01-31", operation: mean, baseline: none}

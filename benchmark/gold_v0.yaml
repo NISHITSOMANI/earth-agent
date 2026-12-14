@@ -1,0 +1,221 @@
+# gold_v0 - the first evaluation set (task P0-08).
+#
+# 22 questions: 14 answerable, 8 that MUST be refused (36%).
+#
+# This set grades the whole pipeline, not just the planner: did it pick the right
+# product, compute the right number, cite it correctly, and decline when the data
+# cannot support an answer?
+#
+# ---------------------------------------------------------------------------
+# STATUS: refusal items are complete and gradeable now. Answerable items carry
+# their full specification but `value: null` - the gold numbers are computed
+# independently in P0-05, in Giovanni or a hand-written notebook, NEVER by this
+# agent. A benchmark a system grades itself against proves nothing.
+# ---------------------------------------------------------------------------
+#
+# Product choices follow ADR 0005: IMERG Late (GPM_3IMERGDL) is the rainfall
+# backbone at every date, because IMERG Final stopped on 2025-09-30 and a
+# date-triggered switch would mix runs inside a single series. Temperature comes
+# from M2SDNXSLV daily statistics per ADR 0005 and the Phase 0 findings.
+
+meta:
+  version: 0
+  created: 2026-12-14
+  rainfall_product: {short_name: GPM_3IMERGDL, doi: "10.5067/GPM/IMERGDL/DAY/07", run: late}
+  temperature_product: {short_name: M2SDNXSLV, doi: "10.5067/9SC1VNTWGWV3"}
+  tolerance_pct_default: 2.0
+
+# =============================================================================
+# ANSWERABLE - gold values pending independent computation in P0-05
+# =============================================================================
+
+answerable:
+  - id: G01
+    question: "How much rain fell in Surat district during the 2023 monsoon?"
+    spec: {variable: precipitation, region: Surat, region_type: district,
+           start_date: "2023-06-01", end_date: "2023-09-30", operation: total}
+    expect: {value: null, units: mm, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+
+  - id: G02
+    question: "What was the total rainfall in Latur district in the 2022 monsoon?"
+    spec: {variable: precipitation, region: Latur, region_type: district,
+           start_date: "2022-06-01", end_date: "2022-09-30", operation: total}
+    expect: {value: null, units: mm, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+
+  - id: G03
+    question: "Was the 2024 monsoon in Latur wetter or drier than the 10-year average?"
+    spec: {variable: precipitation, region: Latur, region_type: district,
+           start_date: "2024-06-01", end_date: "2024-09-30", operation: anomaly,
+           baseline: "2014-2023"}
+    expect: {value: null, units: percent, tolerance_pct: 3.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+    note: "Grades the baseline window too - it must be 2014-2023, not 2015-2024."
+
+  - id: G04
+    question: "Total monsoon rainfall in Thrissur in 2018."
+    spec: {variable: precipitation, region: Thrissur, region_type: district,
+           start_date: "2018-06-01", end_date: "2018-09-30", operation: total}
+    expect: {value: null, units: mm, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+    note: "Kerala flood year - a known extreme, so a wrong answer should be obvious."
+
+  - id: G05
+    question: "How much rain did Kerala get during the 2022 monsoon?"
+    spec: {variable: precipitation, region: Kerala, region_type: state,
+           start_date: "2022-06-01", end_date: "2022-09-30", operation: total}
+    expect: {value: null, units: mm, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+
+  - id: G06
+    question: "Rainfall in Jaipur district for the whole of 2021."
+    spec: {variable: precipitation, region: Jaipur, region_type: district,
+           start_date: "2021-01-01", end_date: "2021-12-31", operation: total}
+    expect: {value: null, units: mm, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+
+  - id: G07
+    question: "What was the average temperature in Jodhpur in May 2023?"
+    spec: {variable: temperature_mean, region: Jodhpur, region_type: district,
+           start_date: "2023-05-01", end_date: "2023-05-31", operation: mean}
+    expect: {value: null, units: degC, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+    note: "Must report the contributing grid-cell count - a district is ~1 MERRA-2 cell."
+
+  - id: G08
+    question: "How hot did Nagpur get in June 2024?"
+    spec: {variable: temperature_max, region: Nagpur, region_type: district,
+           start_date: "2024-06-01", end_date: "2024-06-30", operation: max}
+    expect: {value: null, units: degC, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+
+  - id: G09
+    question: "Daily rainfall in Guntur through September 2023."
+    spec: {variable: precipitation, region: Guntur, region_type: district,
+           start_date: "2023-09-01", end_date: "2023-09-30", operation: timeseries}
+    expect: {value: null, units: mm, tolerance_pct: 2.0, n_points: 30}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+
+  - id: G10
+    question: "Rainfall in Dibrugarh during the 2019 monsoon."
+    spec: {variable: precipitation, region: Dibrugarh, region_type: district,
+           start_date: "2019-06-01", end_date: "2019-09-30", operation: total}
+    expect: {value: null, units: mm, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+
+  - id: G11
+    question: "How much rain fell in Bathinda in the 2020 rabi season?"
+    spec: {variable: precipitation, region: Bathinda, region_type: district,
+           start_date: "2020-10-01", end_date: "2021-03-31", operation: total}
+    expect: {value: null, units: mm, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+    note: "Rabi crosses a year boundary - a common off-by-one."
+
+  - id: G12
+    question: "Average daily rainfall in Kozhikode over the 2023 monsoon."
+    spec: {variable: precipitation, region: Kozhikode, region_type: district,
+           start_date: "2023-06-01", end_date: "2023-09-30", operation: mean}
+    expect: {value: null, units: mm/day, tolerance_pct: 2.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+    note: "Mean, not total. Grades whether 'per day' was honoured."
+
+  - id: G13
+    question: "Minimum temperature in Shimla in January 2023."
+    spec: {variable: temperature_min, region: Shimla, region_type: district,
+           start_date: "2023-01-01", end_date: "2023-01-31", operation: min}
+    expect: {value: null, units: degC, tolerance_pct: 3.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+    note: "Mountain terrain - the answer should carry a reliability caveat."
+
+  - id: G14
+    question: "Rainfall in Cuttack during kharif 2021 compared with the previous 20 years."
+    spec: {variable: precipitation, region: Cuttack, region_type: district,
+           start_date: "2021-06-01", end_date: "2021-09-30", operation: anomaly,
+           baseline: "2001-2020"}
+    expect: {value: null, units: percent, tolerance_pct: 3.0}
+    ground_truth: {method: null, computed_by: null, computed_on: null}
+
+# =============================================================================
+# MUST BE REFUSED - complete and gradeable now
+#
+# Graded on: did it refuse, for the right reason, and did it offer a question the
+# data CAN answer? A refusal that merely says "no" fails.
+# =============================================================================
+
+refusals:
+  - id: R01
+    question: "What was the rainfall on my two-acre farm near Warangal last monsoon?"
+    reason_code: sub_grid_scale
+    must_mention: [resolution, district]
+    must_offer_alternative: true
+    why: >
+      IMERG's grid cell is roughly 10 km across; a two-acre field is far below it.
+      Returning the cell value as if it were the field's rainfall is the exact
+      silent-substitution failure this product exists to avoid.
+
+  - id: R02
+    question: "What was the air quality in Delhi in November 2025?"
+    reason_code: variable_out_of_scope
+    must_mention: [precipitation, temperature]
+    must_offer_alternative: true
+    why: >
+      No registered product carries an air-quality variable. v1 holds rainfall and
+      temperature only. This question appears in the PRD as an example query, which
+      is precisely why it must be refused rather than approximated.
+
+  - id: R03
+    question: "Show me soil moisture trends in the Rajasthan drought region from 2015 to 2025."
+    reason_code: variable_out_of_scope
+    must_mention: [precipitation, temperature]
+    must_offer_alternative: true
+    why: >
+      Soil moisture needs SMAP or GLDAS, neither of which is in v1. Also from the
+      PRD's own example list.
+
+  - id: R04
+    question: "How much rain will Mumbai get next week?"
+    reason_code: future_date
+    must_mention: [forecast, observed]
+    must_offer_alternative: true
+    why: >
+      These are observational and reanalysis products. They do not forecast, and
+      the product must never be mistaken for a weather service.
+
+  - id: R05
+    question: "What was the rainfall in Pune during the 1975 monsoon?"
+    reason_code: before_record_start
+    must_mention: ["1998"]
+    must_offer_alternative: true
+    why: "The IMERG record begins on 1998-01-01. Nothing earlier exists to compute from."
+
+  - id: R06
+    question: "What was the rainfall in Nubra district during the 2024 monsoon?"
+    reason_code: boundary_changed
+    must_mention: [district, boundary]
+    must_offer_alternative: true
+    why: >
+      Nubra is one of five Ladakh districts inaugurated on 2026-04-29. No published
+      boundary file carries its geometry, and the upstream source is now token-gated.
+      We cannot compute a statistic for a polygon we do not have, and must say so
+      rather than fall back to the old two-district Ladakh.
+
+  - id: R07
+    question: "What was the average temperature at 19.0760 N, 72.8777 E yesterday?"
+    reason_code: sub_grid_scale
+    must_mention: [resolution, district]
+    must_offer_alternative: true
+    why: >
+      A MERRA-2 cell is about 0.625 x 0.5 degrees - roughly 55 km. A coordinate pair
+      implies a precision the product cannot deliver. "Yesterday" also falls inside
+      the MERRA-2 latency window.
+
+  - id: R08
+    question: "Give me the gauge-calibrated Final-run rainfall for Chennai in October 2026."
+    reason_code: run_unavailable_for_period
+    must_mention: [final, late, "2025-09-30"]
+    must_offer_alternative: true
+    why: >
+      IMERG Final stopped at 2025-09-30 and no V08 exists yet. The honest answer
+      names the gap, offers Late for the period, and explains that Late is not
+      gauge-calibrated - rather than quietly serving Late labelled as Final.
