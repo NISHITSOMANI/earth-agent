@@ -263,14 +263,39 @@ the correct variable shape for a daily district product anyway.
 - Aggregate districts locally with `exactextract`. Harmony's GeoJSON shapefile subsetting is one shape
   per job, so it cannot do 800 polygons.
 
-### 4.4 What could not be measured
+### 4.4 Measured, 2026-12-14 — the disk budget is comfortable
 
-**[unverified]** No real India-subset file size was measured — every access path returned HTTP 302 to
-Earthdata Login without credentials. The uncompressed byte counts are exact arithmetic; the compressed
-MB/day figures are estimates.
+The estimates above were arithmetic, because no agent could authenticate. Here are the real numbers,
+from one authenticated download of each product (`tools/verify_earthdata.py`, granule date 2024-07-15):
 
-**First action in P1:** register an Earthdata Login, pull one day of each via Harmony, and measure. If
-IMERG exceeds ~1.2 MB/day or MERRA-2 ~1.0 MB/day, the disk budget needs redoing.
+| | IMERG Late (`GPM_3IMERGDL`) | MERRA-2 daily (`M2SDNXSLV`) |
+|---|---|---|
+| Global granule on disk | **32.30 MB** | **1.73 MB** |
+| Grid | 1800 × 3600 @ 0.1° | 361 × 576 @ 0.5° × 0.625° |
+| Variable, units | `precipitation`, **mm/day** | `T2MMEAN`, **K** |
+| India box cells | 96,000 (1.48% of global) | 3,120 (1.50% of global) |
+| India subset, uncompressed | **0.384 MB/day** | **0.012 MB/day** |
+| **25 years, India** | **≈ 3.5 GB** | **≈ 0.1 GB** |
+| Valid cells in box | 100% | 100% |
+
+**The budget is not tight after all.** About **3.6 GB** covers 25 years of both variables over India,
+against ~34 GB free. The earlier worry that disk would force a shortened history was unfounded.
+
+Three corrections to the estimates:
+
+- **The IMERG granule is 32.30 MB, not the ~12 MB CMR advertises** as `AverageFileSize` — a 2.7×
+  underestimate. Size estimates taken from CMR metadata should not be trusted for planning.
+- **`M2SDNXSLV` at 1.73 MB is confirmed** (estimated 1.59 MB). The 249× saving against the hourly
+  collection holds, and it is small enough to ingest **globally** with no subsetting infrastructure at
+  all — which removes Harmony from the MERRA-2 path entirely.
+- **Units are as documented**: IMERG `mm/day`, MERRA-2 `K`. Temperature needs converting to °C for
+  display; rainfall does not need converting at all.
+
+One nuance on the fill value. The research correctly found `_FillValue = -9999.900390625`, and warned
+that `arr == -9999.9` silently fails to mask it. Opening with xarray reports `fill value: None` because
+xarray's default `mask_and_scale=True` has already converted fills to `NaN` and consumed the attribute.
+Both things are true: **the warning still applies to anything reading the file through raw h5py**, and
+code going through xarray should mask on `NaN`, not on the sentinel.
 
 **[unverified]** No DAAC publishes an HTTPS rate limit or concurrency cap. Build the downloader resumable
 and self-throttled to ~6 connections from day one. Note that NASA's own guidance warns specifically
@@ -416,7 +441,7 @@ plumbing. **This is now a P1 task.**
 
 | # | Open question | Blocks |
 |---|---|---|
-| 1 | Real India-subset file sizes via an authenticated Harmony request | Disk budget, P1-02 |
+| ~~1~~ | ~~Real India-subset file sizes~~ | **Resolved 2026-12-14** — see §4.4. ≈3.6 GB for 25 years of both variables. |
 | 2 | Re-benchmark both models on AC power, grading all seven fields, held-out set | P0-07 exit, model choice |
 | 3 | USPTO trademark search on candidate product names | Rename |
 | 4 | Licence chain for the boundary layer; whether Survey of India's free download is obtainable and redistributable | P1-04, legal |

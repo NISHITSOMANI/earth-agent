@@ -1,0 +1,3 @@
+﻿host: on AC (78%), 1.83 GB free of 16.85
+  WARNING: only 1.83 GB RAM free. Inference will page and latency
+  figures will be pessimistic. Close other applications for a clean run.

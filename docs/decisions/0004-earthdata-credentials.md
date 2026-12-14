@@ -35,6 +35,32 @@ programmatically" therefore means *storing the account password as a long-lived 
 4. **Token rotation is a designed failure mode, not an afterthought.** The ingestion job must handle
    expiry explicitly, and the two-token ceiling means there is exactly one spare.
 
+## Confirmed in practice (2026-12-14)
+
+Authentication through `~/_netrc` worked on the first attempt, and CMR search returned granules
+anonymously. Downloads then failed with `EulaNotAccepted`:
+
+```
+earthaccess.exceptions.EulaNotAccepted: Eula Acceptance Failure for
+https://data.gesdisc.earthdata.nasa.gov/data/GPM_L3/GPM_3IMERGDL.07/...
+```
+
+**Each DAAC requires a one-time application authorisation in the Earthdata profile** — for these
+products, *NASA GESDISC DATA ARCHIVE*, approved at `urs.earthdata.nasa.gov/profile` under Applications →
+Authorized Apps. It is a click in a browser and **cannot be done programmatically**. Approving it
+unblocked both IMERG and MERRA-2 immediately.
+
+Two consequences for the design:
+
+1. **The machine account needs the same approval**, performed by a human once, before the scheduled
+   ingestion job will ever succeed. Provisioning that account is therefore not purely a secrets task.
+   A fresh account with valid credentials still cannot download anything.
+2. **Adding a product from a new DAAC is a manual step**, not a config change. LP DAAC (for HLS and
+   MODIS, in v1.5) will need its own authorisation.
+
+`tools/verify_earthdata.py` detects this failure and names the application to approve, rather than
+surfacing a stack trace.
+
 ## Consequences
 
 - The web tier holds no NASA credentials at all, which removes a whole class of leak.

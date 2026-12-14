@@ -19,10 +19,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import platform
-import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from earth_agent.agent.planner import OllamaPlanner, list_models, model_licence
 from earth_agent.agent.schema import GRADED_FIELDS
+from earth_agent.hostinfo import host_state
 from earth_agent.paths import REPO_ROOT
 
 QUESTIONS_PATH = REPO_ROOT / "benchmark" / "planner_questions.yaml"
@@ -52,30 +51,6 @@ class ItemResult:
     @property
     def all_fields_correct(self) -> bool:
         return bool(self.field_correct) and all(self.field_correct.values())
-
-
-def power_state() -> dict[str, Any]:
-    """AC or battery, and free memory. Latency numbers are meaningless without it."""
-    if platform.system() != "Windows":
-        return {"platform": platform.system(), "on_ac": None, "free_ram_gb": None}
-    script = (
-        "$b=Get-CimInstance Win32_Battery;"
-        "$o=Get-CimInstance Win32_OperatingSystem;"
-        "$ac = if($b){ $b.BatteryStatus -ne 1 } else { $true };"
-        "[pscustomobject]@{on_ac=$ac; free_ram_gb=[math]::Round($o.FreePhysicalMemory/1MB,2)}"
-        "| ConvertTo-Json -Compress"
-    )
-    try:
-        out = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", script],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
-        ).stdout.strip()
-        return json.loads(out)
-    except (subprocess.SubprocessError, json.JSONDecodeError, OSError):
-        return {"on_ac": None, "free_ram_gb": None}
 
 
 def normalise(value: Any) -> str:
@@ -185,13 +160,25 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    state = power_state()
-    print(f"power: on_ac={state.get('on_ac')}  free_ram_gb={state.get('free_ram_gb')}")
-    if state.get("on_ac") is False and not args.allow_battery:
-        sys.exit(
-            "Refusing to benchmark on battery. A previous run on battery produced latency\n"
-            "figures 3-4x worse than the same test on mains, which invalidated the model\n"
-            "choice built on them. Plug in, or pass --allow-battery to record flagged numbers."
+    state = host_state()
+    print(f"host: {state.describe()}")
+    if not args.allow_battery:
+        if state.probe_failed:
+            sys.exit(
+                "Refusing to benchmark: could not read the power state, so the battery\n"
+                "guard cannot be enforced. A check that passes when it cannot measure is\n"
+                "not a check. Fix the probe, or pass --allow-battery deliberately."
+            )
+        if state.on_ac is False:
+            sys.exit(
+                "Refusing to benchmark on battery. A previous run on battery produced latency\n"
+                "figures 3-4x worse than the same test on mains, which invalidated the model\n"
+                "choice built on them. Plug in, or pass --allow-battery to record flagged numbers."
+            )
+    if state.free_ram_gb is not None and state.free_ram_gb < 4.0:
+        print(
+            f"  WARNING: only {state.free_ram_gb:.2f} GB RAM free. Inference will page and latency\n"
+            f"  figures will be pessimistic. Close other applications for a clean run."
         )
 
     questions = yaml.safe_load(args.questions.read_text(encoding="utf-8"))
@@ -217,7 +204,8 @@ def main() -> None:
 
     if args.out:
         args.out.write_text(
-            json.dumps({"power": state, "results": summaries}, indent=2), encoding="utf-8"
+            json.dumps({"host": asdict(state), "results": summaries}, indent=2),
+            encoding="utf-8",
         )
         print(f"\nwrote {args.out}")
 
