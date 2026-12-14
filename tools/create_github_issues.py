@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Mirror ``IMPLEMENTATION-PLAN.md`` into GitHub labels, milestones and issues.
+
+Dry run by default: it parses the plan, reports integrity problems and prints
+what it would create. Nothing touches GitHub until you pass ``--apply``.
+
+    python tools/create_github_issues.py                          # validate + preview
+    python tools/create_github_issues.py --repo OWNER/NAME --apply
+
+Re-running with ``--apply`` is safe: issues whose title already exists are
+skipped, so the plan and the tracker converge rather than duplicating.
+
+Requires the GitHub CLI (``gh``), authenticated with ``gh auth login``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from earth_agent.plan import PLAN_PATH, Phase, Task, all_tasks, parse_plan, validate
+
+PHASE_COLOUR = "5319e7"
+AREA_COLOUR = "0e8a16"
+TYPE_COLOURS = {
+    "type:task": "1d76db",
+    "type:bug": "d73a4a",
+    "type:spike": "fbca04",
+    "type:decision": "c5def5",
+    "blocked": "b60205",
+}
+
+
+def gh(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    """Run a ``gh`` command, capturing output."""
+    return subprocess.run(["gh", *args], capture_output=True, text=True, check=check)
+
+
+def require_gh() -> None:
+    try:
+        gh("auth", "status")
+    except FileNotFoundError:
+        sys.exit("GitHub CLI not found. Install it, then run: gh auth login")
+    except subprocess.CalledProcessError as exc:
+        sys.exit(f"GitHub CLI is not authenticated. Run: gh auth login\n{exc.stderr}")
+
+
+def print_summary(phases: dict[str, Phase]) -> float:
+    total = 0.0
+    print(f"Parsed {len(phases)} phases, {len(all_tasks(phases))} tasks from {PLAN_PATH.name}\n")
+    for phase in phases.values():
+        days = phase.planned_days
+        total += days
+        print(
+            f"  {phase.id}  {phase.name:<38} weeks {phase.weeks:<8} "
+            f"{len(phase.tasks):>2} tasks  {days:>5.1f} days   gate {phase.gate_id}"
+        )
+    print(f"  {'TOTAL':<48} {len(all_tasks(phases)):>2} tasks  {total:>5.1f} days\n")
+    return total
+
+
+def issue_body(task: Task, phase: Phase) -> str:
+    deps = ", ".join(task.deps) if task.deps else "none"
+    return (
+        f"**Phase:** {task.phase} — {phase.name}\n"
+        f"**Area:** {task.area}\n"
+        f"**Estimate:** {task.days} day(s)\n"
+        f"**Depends on:** {deps}\n\n"
+        f"### Acceptance criterion\n"
+        f"{task.acceptance}\n\n"
+        f"### Evidence of completion\n"
+        f"_Link the output, test run or screenshot that demonstrates the criterion._\n\n"
+        f"---\n"
+        f"### Phase exit gate ({phase.gate_id})\n"
+        f"{phase.gate}\n\n"
+        f"<sub>Generated from `IMPLEMENTATION-PLAN.md`. Edit the plan, then re-run "
+        f"`tools/create_github_issues.py`.</sub>\n"
+    )
+
+
+def sync_labels(repo: str, phases: dict[str, Phase]) -> None:
+    labels: dict[str, str] = {f"phase:{p}": PHASE_COLOUR for p in phases}
+    labels |= {f"area:{t.area}": AREA_COLOUR for t in all_tasks(phases)}
+    labels |= TYPE_COLOURS
+    for name, colour in labels.items():
+        gh("label", "create", name, "--color", colour, "--repo", repo, "--force", check=False)
+    print(f"synced {len(labels)} labels")
+
+
+def sync_milestones(repo: str, phases: dict[str, Phase]) -> None:
+    existing = json.loads(gh("api", f"repos/{repo}/milestones?state=all&per_page=100").stdout)
+    have = {m["title"] for m in existing}
+    for phase in phases.values():
+        if phase.milestone in have:
+            continue
+        gh(
+            "api",
+            f"repos/{repo}/milestones",
+            "-f",
+            f"title={phase.milestone}",
+            "-f",
+            f"description=Exit gate {phase.gate_id}: {phase.gate}",
+        )
+        print(f"created milestone {phase.milestone}")
+
+
+def sync_issues(repo: str, phases: dict[str, Phase]) -> None:
+    listed = gh(
+        "issue", "list", "--repo", repo, "--state", "all", "--limit", "1000", "--json", "title"
+    ).stdout
+    have = {i["title"] for i in json.loads(listed)}
+    created = skipped = 0
+    for phase in phases.values():
+        for task in phase.tasks:
+            if task.issue_title in have:
+                skipped += 1
+                continue
+            gh(
+                "issue",
+                "create",
+                "--repo",
+                repo,
+                "--title",
+                task.issue_title,
+                "--body",
+                issue_body(task, phase),
+                "--milestone",
+                phase.milestone,
+                "--label",
+                f"phase:{task.phase},area:{task.area},type:task",
+            )
+            created += 1
+            print(f"created {task.issue_title}")
+    print(f"\nissues: {created} created, {skipped} already present")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plan", type=Path, default=PLAN_PATH)
+    parser.add_argument("--repo", help="OWNER/NAME")
+    parser.add_argument("--apply", action="store_true", help="create labels, milestones and issues")
+    args = parser.parse_args()
+
+    phases = parse_plan(args.plan)
+    print_summary(phases)
+
+    if problems := validate(phases):
+        print("PLAN INTEGRITY PROBLEMS:")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    print("Plan integrity: OK\n")
+
+    if not args.apply:
+        for task in all_tasks(phases):
+            deps = f" after {','.join(task.deps)}" if task.deps else ""
+            print(
+                f"[dry-run] {task.id} | {task.area:<9} | {task.days:>4}d{deps:<22} | {task.title}"
+            )
+        print("\nDry run only. Add --repo OWNER/NAME --apply to create these on GitHub.")
+        return
+
+    if not args.repo:
+        sys.exit("--repo OWNER/NAME is required with --apply")
+
+    require_gh()
+    sync_labels(args.repo, phases)
+    sync_milestones(args.repo, phases)
+    sync_issues(args.repo, phases)
+
+
+if __name__ == "__main__":
+    main()
