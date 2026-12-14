@@ -1,0 +1,114 @@
+# Earth Agent
+
+**Plain-English questions about Earth observation data, answered with citations you can check.**
+
+Ask *"How much rain fell in Surat district during the 2024 monsoon, compared to the 10-year average?"*
+and get back a number, a chart, a map — and the dataset short name, version, DOI, run type and a
+notebook that reproduces the number exactly.
+
+> **Status: pre-alpha, Phase 0 of 8.** Nothing works yet. The repository currently holds the problem
+> brief, the feasibility analysis, the implementation plan and the project scaffold. Follow
+> [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md) for what is being built and in what order.
+
+---
+
+## Why this exists
+
+NASA publishes hundreds of petabytes of free Earth observation data. Using it still requires a Python
+developer, a GIS background and hours of work. Meanwhile, general-purpose chatbots will happily invent
+a rainfall figure with no source, no version and no way to check it.
+
+Large platforms have shipped natural-language geospatial agents. What none of them ship is an answer
+you could defend in a newsroom, a research paper or an insurance dispute: version-pinned, DOI-cited,
+re-runnable, and honest enough to refuse when the data cannot support the question.
+
+That refusal matters as much as the answer. A reanalysis product on a ~55 km grid cannot resolve a
+single farm. Satellite vegetation indices are unusable under monsoon cloud. An agent that quietly
+substitutes a different dataset returns a confident wrong answer, which is worse than no answer.
+
+## The three rules
+
+1. **The model never states a number it did not compute.** The language model's only job is to turn a
+   question into a validated structured query. Deterministic, tested code produces every number.
+2. **Every answer is citable.** Dataset short name, version, DOI, run type, spatial and temporal extent,
+   data cut-off date, method, and a notebook that reproduces the result.
+3. **If the data cannot answer the question, say so.** Never substitute a dataset silently. Explain the
+   refusal and suggest a question the data *can* answer.
+
+## Documents
+
+| Document | What it is |
+|---|---|
+| [`nasa-earth-data-agent-prd.md`](nasa-earth-data-agent-prd.md) | Problem brief and product requirements |
+| [`nasa-earth-data-agent-feasibility-report.md`](nasa-earth-data-agent-feasibility-report.md) | Honest assessment: what is feasible, what is not, and what is still unverified |
+| [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md) | 8 phases, 67 tasks, exit gates, cut list |
+| [`docs/decisions/`](docs/decisions/) | Architecture decision records |
+
+## Getting started
+
+Requires **Python 3.12+** (see [ADR 0002](docs/decisions/0002-target-python-3-12.md)) and Git.
+
+```bash
+git clone https://github.com/NISHITSOMANI/nasa-earth-data-agent.git
+cd nasa-earth-data-agent
+
+# Create the virtual environment from a 3.12 interpreter.
+# On Windows with Anaconda, that is usually:
+#   & "$env:USERPROFILE\anaconda3\python.exe" -m venv .venv
+python3.12 -m venv .venv
+
+# Activate it
+source .venv/bin/activate          # macOS / Linux
+.venv\Scripts\Activate.ps1         # Windows PowerShell
+
+pip install -e ".[dev]"
+```
+
+Verify the setup:
+
+```bash
+ruff check .                              # lint
+pytest                                    # tests
+python tools/create_github_issues.py      # validate the plan, preview the issue import
+```
+
+## Project tracking
+
+`IMPLEMENTATION-PLAN.md` is the single source of truth for tasks. It is parsed by
+[`src/earth_agent/plan.py`](src/earth_agent/plan.py), checked in CI, and mirrored into GitHub Issues:
+
+```bash
+python tools/create_github_issues.py                                     # dry run
+python tools/create_github_issues.py --repo OWNER/NAME --apply           # create
+```
+
+Editing the plan and re-running is safe — existing issues are skipped, not duplicated.
+
+## Repository layout
+
+```
+src/earth_agent/      Python package
+  config.py           Settings and filesystem layout
+  plan.py             Implementation-plan parser (drives the issue tracker)
+  registry/           Dataset registry: short names, versions, DOIs, latencies, limitations
+  data/               Ingestion and the derived per-district store
+  engine/             Deterministic analysis functions — these produce every number
+  agent/              Question planner and the refusal engine
+  api/                FastAPI service
+frontend/             React application
+benchmark/            Gold questions, including ones that must be refused
+docs/decisions/       Architecture decision records
+tools/                Developer scripts
+data/                 Local data (git-ignored)
+```
+
+## A note on the name
+
+"Earth Agent" is the working name. This project is **not affiliated with, endorsed by, or sponsored by
+NASA**. It reads publicly available NASA Earth science data and cites it. Naming and attribution are
+being checked against NASA's branding guidance before any public release.
+
+## Licence
+
+Apache-2.0. NASA Earth science data is separately subject to NASA's own data use policy; the product
+cites every dataset it uses.
