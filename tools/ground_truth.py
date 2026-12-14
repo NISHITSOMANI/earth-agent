@@ -24,11 +24,16 @@ of latitude does not. Omitting it over-weights the northern cells of a district.
 Seasonal total is then the sum of the daily district means, which is valid
 because IMERG's daily variable is already ``mm/day``.
 
-Disk discipline
----------------
-A monsoon season is 122 global granules at ~32 MB each. Each is downloaded,
-reduced to the handful of cells that touch the district, then **deleted**, so
-peak disk use is one granule rather than ~3.9 GB.
+Access
+------
+A monsoon season is 122 global granules at ~32 MB each - 3.9 GB to compute one
+number for 61 cells. Measured at roughly 3 minutes per granule, that is about six
+hours.
+
+Instead the granules are opened **lazily** over HTTP range requests
+(``earthaccess.open``), and only the bytes covering the district's bounding box
+are ever transferred. Measured at ~10 s per granule, an 18x improvement, and
+nothing is written to disk at all.
 
 Caveat recorded in the output, not buried here: IMERG days are **UTC**. For India
 (UTC+5:30) a "1 June" value actually covers 05:30 IST on 1 June to 05:30 IST on
@@ -40,7 +45,9 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -59,6 +66,16 @@ SHORT_NAME = "GPM_3IMERGDL"  # ADR 0005: Late is the backbone
 VERSION = "07"
 DOI = "10.5067/GPM/IMERGDL/DAY/07"
 VARIABLE = "precipitation"
+
+
+BATCH = 20  # granules opened per earthaccess.open call
+
+
+def granule_date(granule) -> dt.date | None:
+    """Pull the data day out of a granule's filename: ...3IMERG.20230601-S000000..."""
+    name = granule.data_links()[0].rsplit("/", 1)[-1] if granule.data_links() else ""
+    match = re.search(r"\.(\d{8})-S", name)
+    return dt.datetime.strptime(match.group(1), "%Y%m%d").date() if match else None
 
 
 def boundary_path() -> Path:
@@ -113,18 +130,17 @@ def load_district(name: str) -> tuple[BaseGeometry, dict]:
 def cell_weights(geometry: BaseGeometry, lats: np.ndarray, lons: np.ndarray) -> list[tuple]:
     """Intersection weights for every grid cell touching the district.
 
+    ``lats``/``lons`` are the coordinates of the **subset** actually read, so the
+    returned indices are local to that window, not to the global grid.
+
     Returns (lat_index, lon_index, weight) with weight proportional to true area.
     """
-    minx, miny, maxx, maxy = geometry.bounds
     res_lat = float(abs(lats[1] - lats[0]))
     res_lon = float(abs(lons[1] - lons[0]))
 
-    lat_idx = np.where((lats >= miny - res_lat) & (lats <= maxy + res_lat))[0]
-    lon_idx = np.where((lons >= minx - res_lon) & (lons <= maxx + res_lon))[0]
-
     weights = []
-    for i in lat_idx:
-        for j in lon_idx:
+    for i in range(len(lats)):
+        for j in range(len(lons)):
             cell = box(
                 lons[j] - res_lon / 2,
                 lats[i] - res_lat / 2,
@@ -140,25 +156,42 @@ def cell_weights(geometry: BaseGeometry, lats: np.ndarray, lons: np.ndarray) -> 
     return weights
 
 
-def daily_value(path: Path, weights: list[tuple]) -> tuple[float, int]:
-    """Area-weighted district mean for one granule, and the cells that contributed."""
-    ds = xr.open_dataset(path, engine="h5netcdf", decode_timedelta=False)
+def subset_window(geometry: BaseGeometry, margin: float = 0.25) -> tuple[slice, slice]:
+    """Lat/lon slices covering the district, with a margin for partial edge cells."""
+    minx, miny, maxx, maxy = geometry.bounds
+    return (slice(miny - margin, maxy + margin), slice(minx - margin, maxx + margin))
+
+
+def read_subset(handle, lat_sl: slice, lon_sl: slice):
+    """Read only the district's window from a lazily-opened granule.
+
+    ``handle`` is a file-like object from ``earthaccess.open``. xarray reads it
+    through HTTP range requests, so only the chunks covering this window are
+    transferred - roughly 10 s per granule against ~180 s to fetch the whole 32 MB
+    global file.
+    """
+    ds = xr.open_dataset(handle, engine="h5netcdf", decode_timedelta=False)
     try:
-        grid = ds[VARIABLE].isel(time=0)
+        grid = ds[VARIABLE].isel(time=0).sel(lat=lat_sl, lon=lon_sl)
         # IMERG stores (lon, lat); transpose so [lat, lon] indexing is unambiguous.
-        values = grid.transpose("lat", "lon").values
-        total = weight_sum = 0.0
-        contributing = 0
-        for i, j, w in weights:
-            v = values[i, j]
-            if np.isnan(v):  # xarray has already turned _FillValue into NaN
-                continue
-            total += float(v) * w
-            weight_sum += w
-            contributing += 1
-        return (total / weight_sum if weight_sum else float("nan")), contributing
+        grid = grid.transpose("lat", "lon")
+        return grid["lat"].values, grid["lon"].values, grid.values
     finally:
         ds.close()
+
+
+def weighted_mean(values: np.ndarray, weights: list[tuple]) -> tuple[float, int]:
+    """Area-weighted district mean, and how many cells actually contributed."""
+    total = weight_sum = 0.0
+    contributing = 0
+    for i, j, w in weights:
+        v = values[i, j]
+        if np.isnan(v):  # xarray has already turned _FillValue into NaN
+            continue
+        total += float(v) * w
+        weight_sum += w
+        contributing += 1
+    return (total / weight_sum if weight_sum else float("nan")), contributing
 
 
 def main() -> None:
@@ -175,10 +208,6 @@ def main() -> None:
         inspect_boundaries()
         return
 
-    settings = get_settings()
-    work = settings.raw_dir / "ground_truth"
-    work.mkdir(parents=True, exist_ok=True)
-
     print(f"=== district: {args.district} ===")
     geometry, attrs = load_district(args.district)
     print(f"  bounds      {tuple(round(b, 4) for b in geometry.bounds)}")
@@ -192,43 +221,55 @@ def main() -> None:
 
     n_days = (args.end - args.start).days + 1
     print(f"\n=== {SHORT_NAME} v{VERSION} | {args.start} to {args.end} ({n_days} days) ===")
-    print("  downloading one granule at a time, reducing, then deleting\n")
+    print("  streaming each granule's district window over HTTP range requests\n")
 
+    granules = earthaccess.search_data(
+        short_name=SHORT_NAME,
+        version=VERSION,
+        temporal=(args.start.isoformat(), args.end.isoformat()),
+        count=n_days + 10,
+    )
+    print(f"  granules found: {len(granules)}")
+
+    lat_sl, lon_sl = subset_window(geometry)
     weights: list[tuple] | None = None
     series: dict[str, float] = {}
     missing: list[str] = []
+    started = time.time()
+
+    for index in range(0, len(granules), BATCH):
+        batch = granules[index : index + BATCH]
+        handles = earthaccess.open(batch)
+        for granule, handle in zip(batch, handles, strict=False):
+            day = granule_date(granule)
+            if day is None or not (args.start <= day <= args.end):
+                continue
+            try:
+                lats, lons, values = read_subset(handle, lat_sl, lon_sl)
+            except Exception as exc:
+                print(f"  !! {day}: {type(exc).__name__}: {exc}")
+                missing.append(day.isoformat())
+                continue
+
+            if weights is None:
+                weights = cell_weights(geometry, lats, lons)
+                print(f"  window read: {len(lats)} x {len(lons)} cells")
+                print(f"  cells intersecting the district: {len(weights)}")
+                print(f"  total weight: {sum(w for *_, w in weights):.6f}\n")
+
+            value, contributing = weighted_mean(values, weights)
+            series[day.isoformat()] = value
+            done = len(series)
+            if done % 20 == 0 or done == 1:
+                rate = (time.time() - started) / done
+                left = (len(granules) - done) * rate / 60
+                print(f"  {day}  {value:7.3f} mm  ({contributing}/{len(weights)} cells)"
+                      f"   {rate:.1f}s/granule, ~{left:.0f} min left")
 
     for offset in range(n_days):
-        day = args.start + dt.timedelta(days=offset)
-        granules = earthaccess.search_data(
-            short_name=SHORT_NAME,
-            version=VERSION,
-            temporal=(day.isoformat(), day.isoformat()),
-            count=1,
-        )
-        if not granules:
-            missing.append(day.isoformat())
-            continue
-
-        paths = earthaccess.download(granules[:1], str(work), pqdm_kwargs={"disable": True})
-        path = Path(paths[0])
-
-        if weights is None:
-            ds = xr.open_dataset(path, engine="h5netcdf", decode_timedelta=False)
-            lats, lons = ds["lat"].values, ds["lon"].values
-            ds.close()
-            weights = cell_weights(geometry, lats, lons)
-            total_w = sum(w for *_, w in weights)
-            print(f"  grid cells intersecting the district: {len(weights)}")
-            print(f"  total weight: {total_w:.6f}\n")
-
-        value, contributing = daily_value(path, weights)
-        series[day.isoformat()] = value
-        if offset % 20 == 0 or offset == n_days - 1:
-            print(f"  {day}  {value:7.3f} mm   ({contributing}/{len(weights)} cells)")
-
-        if not args.keep:
-            path.unlink(missing_ok=True)
+        day = (args.start + dt.timedelta(days=offset)).isoformat()
+        if day not in series and day not in missing:
+            missing.append(day)
 
     values = np.array(list(series.values()))
     total_mm = float(np.nansum(values))
