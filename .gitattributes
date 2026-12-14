@@ -1,0 +1,25 @@
+# Normalise line endings so Windows and CI agree.
+* text=auto eol=lf
+
+*.ps1   text eol=crlf
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
+# Binary / data formats: never normalise, never diff as text.
+*.png     binary
+*.jpg     binary
+*.ico     binary
+*.parquet binary
+*.duckdb  binary
+*.nc      binary
+*.nc4     binary
+*.hdf     binary
+*.hdf5    binary
+*.h5      binary
+*.tif     binary
+*.tiff    binary
+*.gguf    binary
+*.zip     binary
+
+# Notebooks diff badly; mark them so reviews are not flooded with output noise.
+*.ipynb   text linguist-documentation

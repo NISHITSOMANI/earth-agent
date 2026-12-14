@@ -1,0 +1,66 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+!.env.example
+.netrc
+_netrc
+*.pem
+*.key
+secrets/
+
+# --- NASA data: large, reproducible, never committed ---
+data/raw/
+data/interim/
+data/processed/
+*.nc
+*.nc4
+*.hdf
+*.hdf5
+*.h5
+*.HDF5
+*.tif
+*.tiff
+*.zarr/
+*.grib
+*.grib2
+
+# Derived store: built by the ingestion pipeline, published as release assets
+data/derived/*.parquet
+data/derived/*.duckdb
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# --- Notebooks ---
+.ipynb_checkpoints/
+
+# --- Node / React ---
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Models (Ollama stores elsewhere, but guard local copies) ---
+models/
+*.gguf

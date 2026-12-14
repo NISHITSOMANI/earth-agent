@@ -1,0 +1,71 @@
+"""Central configuration and filesystem layout.
+
+Paths are resolved relative to the repository root so that scripts, tests and the
+API all agree on where data lives, whatever directory they are started from.
+
+Secrets are never stored here. Earthdata credentials are read from the
+environment or from a ``.netrc`` file, which is the mechanism ``earthaccess``
+itself uses. See ``docs/decisions/0004-earthdata-credentials.md``.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from earth_agent.paths import REPO_ROOT
+
+__all__ = ["REPO_ROOT", "Settings", "get_settings"]
+
+
+class Settings(BaseSettings):
+    """Runtime settings, overridable by environment variables prefixed ``EARTH_AGENT_``."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="EARTH_AGENT_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # --- Filesystem layout -------------------------------------------------
+    data_dir: Path = Field(default=REPO_ROOT / "data")
+    registry_dir: Path = Field(default=REPO_ROOT / "src" / "earth_agent" / "registry" / "products")
+    benchmark_dir: Path = Field(default=REPO_ROOT / "benchmark")
+    docs_dir: Path = Field(default=REPO_ROOT / "docs")
+
+    # --- Local language model ---------------------------------------------
+    # Default points at a local Ollama server. Confirmed present on the dev
+    # machine; the model tag is decided by the P0-07 bake-off.
+    ollama_base_url: str = Field(default="http://localhost:11434")
+    planner_model: str = Field(default="qwen2.5:3b-instruct")
+
+    # --- Behaviour ---------------------------------------------------------
+    # Hard ceiling for a single answer, in seconds. Product requirement U1.
+    answer_timeout_seconds: int = Field(default=60)
+    # Free-tier allowance. Product requirement U5.
+    free_tier_answers_per_month: int = Field(default=20)
+
+    @property
+    def raw_dir(self) -> Path:
+        """Downloaded NASA granules. Never committed; reproducible from the registry."""
+        return self.data_dir / "raw"
+
+    @property
+    def derived_dir(self) -> Path:
+        """Per-district aggregates and climatologies. The product reads only these."""
+        return self.data_dir / "derived"
+
+    @property
+    def boundaries_dir(self) -> Path:
+        """Administrative boundary files and their district code lookup tables."""
+        return self.data_dir / "boundaries"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return the process-wide settings singleton."""
+    return Settings()
