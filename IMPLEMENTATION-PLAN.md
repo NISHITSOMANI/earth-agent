@@ -33,11 +33,11 @@
 
 | # | Proposal | Why |
 |---|---|---|
-| A1 | **Postgres** for users, quotas, answers and audit log (free tier such as Neon or Supabase, or local) | Standard, free tiers exist, easy to migrate |
-| A2 | **Parquet files + DuckDB** for the derived district time-series store | Small, fast, no server, easy to version and publish |
-| A3 | Local runtime **Ollama or llama.cpp** with a **7B-class 4-bit model or smaller**, chosen by a bake-off (P0-07) | I won't pick a model before measuring on your CPU |
-| A4 | **No arbitrary code execution in v1.** The LLM produces a structured plan; vetted analysis functions compute; the notebook is generated from templates | See §3 |
-| A5 | **Pre-computed district-level data**, built on your machine, shipped as small files | See §3 |
+| A1 | **Postgres** for users, quotas, answers and audit log. Neon free: 1 GB, 100 CU-hours/mo, 5-min auto-suspend that cannot be disabled. Not Supabase — free projects are paused after a week idle | Resolved, [ADR 0008](docs/decisions/0008-hosting-and-commercial-posture.md) |
+| A2 | **Parquet + DuckDB** for the derived district store, committed into the Vercel function bundle (500 MB cap) | Resolved, ADR 0008 |
+| A3 | **`qwen3.5:2b-q4_K_M`** (Apache 2.0) via Ollama's native `format` schema decoding. Not `qwen2.5:3b` — it is under a non-commercial research licence | Resolved, [ADR 0007](docs/decisions/0007-planner-model-and-decoding.md) |
+| A4 | **No arbitrary code execution in v1.** The model produces a structured plan; vetted analysis functions compute; notebooks come from templates | Resolved, [ADR 0003](docs/decisions/0003-llm-plans-code-computes.md) |
+| A5 | **Pre-computed district-level data**, built on your machine, ingested nightly by GitHub Actions cron | Resolved, ADR 0008 |
 
 ---
 
@@ -71,7 +71,7 @@ At launch the product must satisfy **all** of these:
 
 | # | Criterion | Measured by |
 |---|---|---|
-| U1 | A non-technical user can ask a plain-English question about **rainfall (IMERG Early/Late/Final)** and **2 m temperature (MERRA-2)** for **Indian districts and states**, and get an answer in **< 60 s** | P3-08, P5-06 |
+| U1 | A non-technical user can ask a plain-English question about **rainfall (IMERG Late, 1998–present)** and **daily temperature (MERRA-2 M2SDNXSLV)** for **Indian districts and states**, and get an answer in **< 60 s** | P3-08, P5-06 |
 | U2 | Every answer shows dataset short name, version, DOI, run type (provisional/final), date range, data cut-off date, method, a chart, a map, a BibTeX/APA citation and a **notebook that reproduces the number** | P2-08, P2-09, P4-09 |
 | U3 | Every number in the answer text comes from computed results (enforced by code, not by prompting) | P3-06 |
 | U4 | Out-of-scope or unsupportable questions are **refused with a reason and a suggested alternative** | P3-04, P4-10 |
@@ -90,17 +90,23 @@ At launch the product must satisfy **all** of these:
 
 | Phase | Name | Weeks | Planned days | Milestone | Exit gate |
 |---|---|---|---|---|---|
-| P0 | Foundations & feasibility spikes | 1–2.5 | 13 | M0 | G0: ground truth, data volume and LLM bake-off done |
-| P1 | Data layer | 3–7 | 26 | M1 | G1: derived store matches Giovanni spot checks |
-| P2 | Analysis engine | 8–12 | 19.5 | M2 | G2: golden tests pass; notebook reproduces numbers |
-| P3 | Agent layer | 12–16 | 18 | M3 | G3: end-to-end CLI passes the 20 gold questions |
+| P0 | Foundations & feasibility spikes | 1–2.5 | 9.5 | M0 | G0: ground truth, measured data volume and model bake-off done |
+| P1 | Data layer | 3–7 | 29 | M1 | G1: derived store matches Giovanni spot checks |
+| P2 | Analysis engine | 8–12 | 17.5 | M2 | G2: golden tests pass; notebook reproduces numbers |
+| P3 | Agent layer | 12–16 | 19 | M3 | G3: end-to-end CLI passes the 20 gold questions |
 | P4 | API & web app | 16–21 | 28 | M4 | G4: usable app, quotas and refusals work |
 | P5 | Benchmark & hardening | 21–23 | 11.5 | M5 | G5: benchmark and security gates |
 | P6 | Private beta | 23–25 | 9.5 | M6 | G6: beta feedback resolved |
 | P7 | Public launch | 26 | 4 | M7 | G7: v1.0 launched |
-| | **Total** | **26** | **129.5** | | |
+| | **Total** | **26** | **128.0** | | |
 
-**Capacity:** 26 weeks × 5 days = 130 days. Planned work is 129.5 days, so **there is effectively no buffer**. §8 lists what to cut, in order, if you fall behind. If the weekly dashboard shows more than 10% slippage by the end of P2, either cut scope or move the launch date. Don't compress testing.
+> **Updated 2026-12-14** after Phase 0 research. See [`docs/research/phase0-findings.md`](docs/research/phase0-findings.md)
+> for the evidence and [`docs/decisions/`](docs/decisions/) for ADRs 0004–0009. Five findings changed this plan:
+> IMERG Final stopped on 2025-09-30 (Late is now the backbone); the project must be renamed before public
+> release; the boundary polygons, not the NASA data, govern licensing; the best-scoring local model is
+> non-commercial; and Vercel's free tier forbids commercial use.
+
+**Capacity:** 26 weeks × 5 days = 130 days. Planned work is 128.0 days, so **buffer is 2 days**. §8 lists what to cut, in order, if you fall behind. If the weekly dashboard shows more than 10% slippage by the end of P2, either cut scope or move the launch date. Don't compress testing.
 
 ---
 
@@ -113,36 +119,38 @@ Task line format (used by the issue script):
 
 **Purpose:** turn the PRD's assumptions into measured facts before building on them.
 
-- [ ] **P0-01** | infra | Create repo, folder layout, linting, tests and CI | 1d | — | CI runs lint and a sample test on every push
+- [x] **P0-01** | infra | Create repo, folder layout, linting, tests and CI | 1d | — | CI runs lint and a sample test on every push
 - [ ] **P0-02** | infra | Create the GitHub Project, labels, milestones; import this plan's tasks | 0.5d | P0-01 | Board exists with columns Backlog/Ready/In progress/In review/Done, all P0–P7 issues imported
 - [ ] **P0-03** | data | Create Earthdata Login and download one IMERG file with earthaccess | 0.5d | — | A granule opens in xarray and a map plots
-- [ ] **P0-04** | legal | Check Earthdata and data-use terms for a public service that serves derived statistics | 1d | — | Written conclusion in `docs/decisions/` stating what you may redistribute
+- [x] **P0-04** | legal | Act on the data-terms research: confirm the rename and the credential model | 0.5d | — | ADR 0004 and ADR 0009 merged; findings recorded in `docs/research/phase0-findings.md` §2
 - [ ] **P0-05** | data | Hand-compute ground truth: one district's monsoon rainfall total and anomaly in a notebook | 2d | P0-03 | Notebook committed; result cross-checked against Giovanni or another independent tool
-- [ ] **P0-06** | data | Data-volume spike: measure download size and time for a 1-year IMERG India subset; pick the access method (earthaccess streaming, OPeNDAP or Harmony) | 2d | P0-03 | Report with GB/year, hours/year and the chosen method; full-history ingestion time estimated
-- [ ] **P0-07** | agent | Local LLM bake-off on your CPU: 3 candidate models, 30 sample questions, JSON-schema output | 2d | — | Table of accuracy, tokens/sec and total latency per model; model and runtime chosen
+- [ ] **P0-06** | data | Measure the REAL India-subset size: one authenticated Harmony/HOSS job per dataset for one day | 1d | P0-03 | Actual compressed MB/day for IMERG Late and M2SDNXSLV; disk budget confirmed or redone (research §4 sized this by arithmetic only)
+- [ ] **P0-07** | agent | Re-benchmark the planner models on AC power, grading all 7 fields against a held-out set | 1d | — | qwen3.5:2b vs granite4:7b-a1b-h on a question set not used for prompt examples; `baseline` field graded; ADR 0007 confirmed or revised
 - [ ] **P0-08** | benchmark | Write 20 gold questions with answers, including at least 6 that must be refused | 1.5d | P0-05 | File `benchmark/gold_v0.yaml` committed
-- [ ] **P0-09** | data | Confirm in CMR the short names, versions, DOIs and latencies for IMERG E/L/F and MERRA-2 (T2M; precipitation collection) | 1d | P0-03 | Verified product table replaces the unverified numbers in the feasibility report
-- [ ] **P0-10** | data | Choose the Indian district/state boundary source and check its license and how renamed districts are handled | 1d | — | Source and license recorded; known problems listed
-- [ ] **P0-11** | infra | Record architecture decisions (ADRs) for A1–A5 and confirm or change them | 0.5d | P0-06, P0-07 | ADRs merged; §2.2 updated
+- [x] **P0-09** | data | Verify in CMR the short names, versions, DOIs and latencies for IMERG and MERRA-2 | 0.5d | P0-03 | Verified product table in research §1.3; ADR 0005 records the IMERG Final gap and the Late-run decision
+- [x] **P0-10** | data | Choose the Indian boundary source; check its licence, currency and legal conformance | 0.5d | — | ADR 0006 merged: source chosen, the non-unique key found, and the stale-district problem documented
+- [ ] **P0-11** | infra | Record architecture decisions and confirm or change them | 0.5d | P0-06, P0-07 | ADRs 0001–0009 merged; §2.2 updated
 
-**Exit gate G0:** P0-05, P0-06 and P0-07 complete; data volume fits your storage and free-tier limits; one local model meets a minimum accuracy on the sample questions (target ≥ 80% valid structured plans).
-**If G0 fails:** switch to the rule-based planner as the primary path (P3-03 moves up), or revisit hosting.
+**Exit gate G0:** P0-05, P0-06 and P0-07 complete; measured data volume fits the disk and free-tier limits; one Apache-2.0-licensed local model meets ≥ 80% valid structured plans on a held-out set, grading all seven fields.
+**If G0 fails:** the deterministic parser becomes the only planner (it is already the production path per ADR 0008), or revisit hosting.
 
 ### Phase 1 — Data layer (weeks 3–7)
 
 **Purpose:** build the pre-computed, versioned district store that the whole product depends on.
 
 - [ ] **P1-01** | data | Product registry: schema and YAML for each product (variables, units, version, DOI, resolution, latency, quality tier, limitations) | 2d | P0-09 | Registry validates against its schema; resolver can read latency and limitations
-- [ ] **P1-02** | data | Ingest IMERG Final (V07, daily) for the India region over the full available history | 3d | P0-06, P1-01 | Raw subset on disk; row counts and date coverage reported
-- [ ] **P1-03** | data | Ingest IMERG Late and Early as a rolling recent window | 2d | P1-02 | Recent days available with run type recorded
-- [ ] **P1-04** | data | Load district and state boundaries; fix CRS, name aliases and district renames | 3d | P0-10 | Name lookup tests pass for 30 sample names including aliases
+- [ ] **P1-02** | data | Ingest IMERG **Late** (GPM_3IMERGDL) 1998–present for the India bbox via Harmony/HOSS, one async job per year | 3d | P0-06, P1-01 | Resumable, self-throttled (~6 connections); granule-level version token (V07B/V07C) stored per day; row counts and coverage reported
+- [ ] **P1-03** | data | Optional IMERG **Final** backfill (GPM_3IMERGDF, 1998 to 2025-09-30) as the opt-in research-grade series | 2d | P1-02 | Final stored as a separate series, never merged into Late; opt-in path tested end to end
+- [ ] **P1-04** | data | Load district boundaries: surrogate key, geometry hash, name aliases, Leh caveat flag | 3d | P0-10 | Loads without a unique-constraint failure (dist_lgd is NOT unique); lookup tests pass for 30 names; districts changed since the file's vintage are flagged unanswerable
 - [ ] **P1-05** | data | Zonal-statistics pipeline (area-weighted) per district per day for precipitation | 3d | P1-02, P1-04 | Output matches an independent calculation for 5 districts within tolerance
 - [ ] **P1-06** | data | Derived store (Parquet/DuckDB) with provenance columns: source product, version, run type, granule range, ingest time | 2d | P1-05 | Every row traceable to its source; store size reported
 - [ ] **P1-07** | data | Climatology: fixed baseline period (confirm in P0), daily and monthly, per district | 2d | P1-06 | Climatology reproduces the hand-computed value from P0-05
-- [ ] **P1-08** | data | MERRA-2 2 m temperature ingestion and district statistics | 3d | P1-01, P1-04 | Daily mean/max/min per district; checked against a spot value
+- [ ] **P1-08** | data | MERRA-2 daily temperature from **M2SDNXSLV** (T2MMEAN/T2MMAX/T2MMIN), global file, no subsetting | 2d | P1-01, P1-04 | Daily per-district values with contributing grid-cell count recorded; 249x smaller than the hourly collection, so the global file is ingested directly
 - [ ] **P1-09** | data | Scheduled incremental update job with freshness metadata and alerts | 2d | P1-03, P1-06 | Job appends new days, updates "latest available date", and alerts when data lags its expected latency
 - [ ] **P1-10** | data | Re-version and run-upgrade detection: flag changed CMR versions; re-run stored provisional answers when Final arrives | 2d | P1-09 | Simulated upgrade flags a revised value and marks the old answer as revised
 - [ ] **P1-11** | data | Validation suite vs Giovanni spot checks for rainfall and temperature | 2d | P1-05, P1-08 | 10 spot checks within a documented tolerance, report committed
+- [ ] **P1-12** | data | Evaluate a credential-free alternative (CHIRPS, IMD gridded) against IMERG Late over Indian districts | 1.5d | P1-05 | Agreement statistics for 10 districts; recommendation on whether to keep the Earthdata dependency or drop it
+- [ ] **P1-13** | data | Boundary currency: source geometry for post-2023 district changes and cross-check against Survey of India | 2.5d | P1-04 | Ladakh's 5 new and Rajasthan's 9 abolished districts resolved or explicitly refused; SoI conformance check run; licence chain documented
 
 **Exit gate G1:** store covers the agreed history; spot checks pass; incremental update works for at least 3 consecutive runs; store size fits free storage limits.
 
@@ -154,7 +162,6 @@ Task line format (used by the issue script):
 - [ ] **P2-02** | engine | Region resolver: district/state names, fuzzy matching, ambiguity handling | 2d | P1-04 | Ambiguous names return a clarification request, not a guess
 - [ ] **P2-03** | engine | Analysis tools: total, mean, time series | 2d | P2-01, P1-06 | Unit tests against known values
 - [ ] **P2-04** | engine | Anomaly vs climatology: absolute, percent and percentile | 2d | P2-03, P1-07 | Reproduces P0-05 ground truth exactly
-- [ ] **P2-05** | engine | Threshold and consecutive-days operations (e.g. dry spells, days above 40 °C at grid-cell level) | 2d | P2-03, P1-08 | Edge cases tested (gaps, season boundaries)
 - [ ] **P2-07** | engine | Verifier: units, physical bounds, fill values, coverage gaps, provisional-vs-final bias caveat, confidence level | 3d | P2-03 | Seeded bad inputs are each caught with the right message
 - [ ] **P2-08** | engine | Provenance and citation builder: short name, version, DOI, run type, cut-off date, BibTeX/APA | 2d | P1-01, P1-06 | Output validated against CMR metadata for each product
 - [ ] **P2-09** | engine | Notebook/script exporter from templates | 3d | P2-03, P2-08 | A test executes the exported notebook and matches the original number exactly
@@ -168,7 +175,7 @@ Task line format (used by the issue script):
 
 - [ ] **P3-01** | agent | LLM adapter interface (local runtime by default; swappable) | 1.5d | P0-07 | Planner runs against the local model through the adapter; a fake adapter exists for tests
 - [ ] **P3-02** | agent | Planner: prompt plus constrained JSON output into the query spec, with validation and repair loop | 3d | P3-01, P2-01 | ≥ 90% valid specs on the 30-question set from P0-07
-- [ ] **P3-03** | agent | Rule-based fast path for the most common question patterns | 2d | P2-01, P2-02 | Common patterns resolve with no LLM call; coverage measured on the sample set
+- [ ] **P3-03** | agent | Deterministic parser over the FULL ~780-district gazetteer — this is the production planner (ADR 0008) | 3d | P2-01, P2-02 | Emits every field including `baseline`; coverage measured on a held-out set; works with no model running at all
 - [ ] **P3-04** | agent | Refusal engine v1: out-of-scope variable, sub-grid scale, unsupported region, future date, terrain flag, latency tier | 3d | P1-01 | Each rule has tests and returns a reason plus a suggested alternative
 - [ ] **P3-05** | agent | Answer composer: prose from computed results (templates first, LLM paraphrase optional) | 3d | P2-08, P3-04 | Composer output includes chart data, map data and provenance block
 - [ ] **P3-06** | agent | Number guard: any number in prose that is not in the computed results fails the answer | 1.5d | P3-05 | Tests inject invented numbers and all are rejected
@@ -262,12 +269,14 @@ Planned 129.5 days of 130 available. If you fall behind, **cut in this order** (
 
 | ID | Decision | Needed by | Options |
 |---|---|---|---|
-| D-LLM-PROD | Where does the planner run in production? | G3 | (a) rule-based only plus LLM fallback, (b) your machine via free tunnel, (c) free-tier hosted model API |
-| D-AUTH | Authentication provider | P4-02 | Free-tier managed auth or self-built; to choose against free limits |
-| D-HOST | Backend host | P4-13 | Free tier that fits memory and job time; fall back to a cheap paid server if the free limits fail P5-06 |
-| D-BASE | Climatology baseline period | P1-07 | Confirm after P0-09 (e.g. 2001–2020) |
-| D-GEO | Boundary source | P0-10 | Depends on license |
-| D-BUDGET | Is a small paid server acceptable at launch if free tiers can't meet U1? | G4 | Yes / No (if no, scope down) |
+| **D-NAME** | **The product and public repo name. "NASA Earth Data Agent" is exposure under 51 U.S.C. § 20141 and NASA's Advertising Guidelines** | **Before any public push** | **OPEN — blocks public release.** [ADR 0009](docs/decisions/0009-project-naming.md) |
+| **D-COMMERCIAL** | **Commercial or non-commercial? Vercel Hobby ToS §4 forbids commercial use, and the PRD's paid tiers assume it** | **Before P4-13** | **OPEN.** (A) non-commercial on free tiers, or (B) ~$4–20/mo paid. ADR 0008 |
+| D-LLM-PROD | Where does the planner run in production? | ~~G3~~ | **Resolved:** deterministic parser. Ollama runs on no free tier, and Ollama Cloud has no structured output. ADR 0008 |
+| D-HOST | Backend host | ~~P4-13~~ | **Resolved:** Vercel Hobby Python runtime (2 GB, 300 s, no sleep) + GitHub Actions cron. ADR 0008 |
+| D-GEO | Boundary source | ~~P0-10~~ | **Resolved:** ramSeraph `LGD_Districts` (CC0), with a surrogate key. [ADR 0006](docs/decisions/0006-boundary-source-and-district-key.md) |
+| D-AUTH | Authentication provider | P4-02 | Open. Free-tier managed auth or self-built; choose against free limits |
+| D-BASE | Climatology baseline period | P1-07 | Open (e.g. 2001–2020). Must sit entirely within the Late record, which is continuous from 1998 |
+| D-ALT | Keep the Earthdata dependency, or move to a credential-free source (CHIRPS/IMD)? | P1-12 | Open. Decides whether ADR 0004's credential plumbing is needed at all |
 
 Record every decision in `docs/decisions/` with date and reason.
 
@@ -300,15 +309,15 @@ Record every decision in `docs/decisions/` with date and reason.
 
 | Phase | Planned days | Actual days | Tasks done / total | Gate status | Notes |
 |---|---|---|---|---|---|
-| P0 | 13 | | 0 / 11 | ☐ G0 | |
-| P1 | 26 | | 0 / 11 | ☐ G1 | |
-| P2 | 19.5 | | 0 / 9 | ☐ G2 | |
-| P3 | 18 | | 0 / 8 | ☐ G3 | |
+| P0 | 9.5 | | 4 / 11 | ☐ G0 | P0-01 scaffold done; P0-04/09/10 resolved by Phase 0 research |
+| P1 | 29 | | 0 / 13 | ☐ G1 | +P1-12 (credential-free alternative), +P1-13 (boundary currency) |
+| P2 | 17.5 | | 0 / 8 | ☐ G2 | P2-05 threshold ops cut: a district is ~1 MERRA-2 cell |
+| P3 | 19 | | 0 / 8 | ☐ G3 | P3-03 is now the production planner, not a fast path |
 | P4 | 28 | | 0 / 13 | ☐ G4 | |
 | P5 | 11.5 | | 0 / 6 | ☐ G5 | |
 | P6 | 9.5 | | 0 / 5 | ☐ G6 | |
 | P7 | 4 | | 0 / 4 | ☐ G7 | |
-| **Total** | **129.5** | | **0 / 67** | | |
+| **Total** | **128.0** | | **4 / 68** | | 2 days of buffer against 130 available |
 
 ---
 
