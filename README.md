@@ -67,10 +67,11 @@ pip install -e ".[dev]"
 Verify the setup:
 
 ```bash
-ruff check .                              # lint
-pytest                                    # tests
-python tools/verify.py                    # everything CI runs, in one command
+python tools/verify.py
 ```
+
+That runs exactly what CI runs — lint, format check, tests, and plan integrity — and checks every exit
+code. Run it before every commit; it is the only verification step you need to remember.
 
 ## Project tracking
 
