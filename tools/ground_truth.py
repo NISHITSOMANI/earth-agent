@@ -45,14 +45,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-import earthaccess  # noqa: E402
-import numpy as np  # noqa: E402
-import pyarrow.parquet as pq  # noqa: E402
-import xarray as xr  # noqa: E402
-from shapely import box, from_wkb  # noqa: E402
-from shapely.geometry.base import BaseGeometry  # noqa: E402
+import earthaccess
+import numpy as np
+import pyarrow.parquet as pq
+import xarray as xr
+from shapely import box, from_wkb
+from shapely.geometry.base import BaseGeometry
 
-from earth_agent.config import get_settings  # noqa: E402
+from earth_agent.config import get_settings
 
 BOUNDARY_FILE = "LGD_Districts.parquet"
 SHORT_NAME = "GPM_3IMERGDL"  # ADR 0005: Late is the backbone
@@ -89,18 +89,20 @@ def load_district(name: str) -> tuple[BaseGeometry, dict]:
 
     data = table.to_pylist()
     matches = [
-        r for r in data
+        r
+        for r in data
         if any(str(r.get(c, "")).strip().casefold() == name.casefold() for c in name_cols)
     ]
     if not matches:
         candidates = sorted({str(r.get(name_cols[0], "")) for r in data})[:15]
         raise SystemExit(
-            f"no district named {name!r} in column(s) {name_cols}.\n"
-            f"examples present: {candidates}"
+            f"no district named {name!r} in column(s) {name_cols}.\nexamples present: {candidates}"
         )
     if len(matches) > 1:
         states = [r.get("state") or r.get("STATE") or r.get("state_name") for r in matches]
-        print(f"  NOTE: {len(matches)} districts named {name!r} (states: {states}); using the first.")
+        print(
+            f"  NOTE: {len(matches)} districts named {name!r} (states: {states}); using the first."
+        )
 
     row = matches[0]
     geometry = from_wkb(row[geom_col])
@@ -124,8 +126,10 @@ def cell_weights(geometry: BaseGeometry, lats: np.ndarray, lons: np.ndarray) -> 
     for i in lat_idx:
         for j in lon_idx:
             cell = box(
-                lons[j] - res_lon / 2, lats[i] - res_lat / 2,
-                lons[j] + res_lon / 2, lats[i] + res_lat / 2,
+                lons[j] - res_lon / 2,
+                lats[i] - res_lat / 2,
+                lons[j] + res_lon / 2,
+                lats[i] + res_lat / 2,
             )
             if not cell.intersects(geometry):
                 continue
@@ -178,8 +182,9 @@ def main() -> None:
     print(f"=== district: {args.district} ===")
     geometry, attrs = load_district(args.district)
     print(f"  bounds      {tuple(round(b, 4) for b in geometry.bounds)}")
-    interesting = {k: v for k, v in attrs.items()
-                   if isinstance(v, (str, int, float)) and v not in (None, "")}
+    interesting = {
+        k: v for k, v in attrs.items() if isinstance(v, (str, int, float)) and v not in (None, "")
+    }
     print(f"  attributes  {json.dumps(interesting, default=str)[:300]}")
 
     print("\n=== authenticating ===")
@@ -196,8 +201,10 @@ def main() -> None:
     for offset in range(n_days):
         day = args.start + dt.timedelta(days=offset)
         granules = earthaccess.search_data(
-            short_name=SHORT_NAME, version=VERSION,
-            temporal=(day.isoformat(), day.isoformat()), count=1,
+            short_name=SHORT_NAME,
+            version=VERSION,
+            temporal=(day.isoformat(), day.isoformat()),
+            count=1,
         )
         if not granules:
             missing.append(day.isoformat())
@@ -234,7 +241,7 @@ def main() -> None:
     print(f"  product           {SHORT_NAME} v{VERSION}")
     print(f"  DOI               {DOI}")
     print(f"  variable          {VARIABLE} (mm/day)")
-    print(f"  method            area-weighted mean, cos(lat) corrected")
+    print("  method            area-weighted mean, cos(lat) corrected")
     print(f"  grid cells        {len(weights or [])}")
     print(f"  SEASON TOTAL      {total_mm:.2f} mm")
     print(f"  daily mean        {mean_mm:.3f} mm/day")
@@ -247,16 +254,33 @@ def main() -> None:
     print("\n  Cross-check this against Giovanni before using it as gold.")
 
     if args.out:
-        args.out.write_text(json.dumps({
-            "district": args.district, "attributes": interesting,
-            "product": {"short_name": SHORT_NAME, "version": VERSION, "doi": DOI,
-                        "variable": VARIABLE, "units": "mm/day", "run": "late"},
-            "period": {"start": args.start.isoformat(), "end": args.end.isoformat()},
-            "method": "area-weighted mean of intersecting cells, cos(latitude) corrected",
-            "n_cells": len(weights or []), "n_days": len(series),
-            "season_total_mm": total_mm, "daily_mean_mm": mean_mm,
-            "missing_days": missing, "series": series,
-        }, indent=2, default=str), encoding="utf-8")
+        args.out.write_text(
+            json.dumps(
+                {
+                    "district": args.district,
+                    "attributes": interesting,
+                    "product": {
+                        "short_name": SHORT_NAME,
+                        "version": VERSION,
+                        "doi": DOI,
+                        "variable": VARIABLE,
+                        "units": "mm/day",
+                        "run": "late",
+                    },
+                    "period": {"start": args.start.isoformat(), "end": args.end.isoformat()},
+                    "method": "area-weighted mean of intersecting cells, cos(latitude) corrected",
+                    "n_cells": len(weights or []),
+                    "n_days": len(series),
+                    "season_total_mm": total_mm,
+                    "daily_mean_mm": mean_mm,
+                    "missing_days": missing,
+                    "series": series,
+                },
+                indent=2,
+                default=str,
+            ),
+            encoding="utf-8",
+        )
         print(f"\n  wrote {args.out}")
 
 

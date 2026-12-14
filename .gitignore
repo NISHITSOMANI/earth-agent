@@ -8,10 +8,13 @@ _netrc
 *.key
 secrets/
 
-# --- NASA data: large, reproducible, never committed ---
-data/raw/
-data/interim/
-data/processed/
+# --- Data: downloaded or generated, never committed ---
+# Everything under data/ is reproducible from code plus the product registry:
+# NASA granules, boundary files, the derived store, benchmark run logs. None of
+# it belongs in git. The derived store is published as release assets instead,
+# so it stays versioned without bloating the repository.
+data/*
+!data/README.md
 *.nc
 *.nc4
 *.hdf
