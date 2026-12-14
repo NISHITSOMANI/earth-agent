@@ -71,6 +71,22 @@ Every answer reports the **boundary vintage** next to the dataset short name, ve
 The basemap is a compliance decision, not a styling one. Use a compliant tile source
 (`openstreetmap.in`, a self-rendered instance) or draw polygons with no borrowed basemap.
 
+## Verified against the real file (2026-12-14)
+
+The file was downloaded and parsed. Every defect this ADR was written around is confirmed:
+
+| Claim | Result |
+|---|---|
+| 785 rows | **Confirmed** |
+| `(state_lgd, dist_lgd)` is not unique | **Confirmed** — 784 distinct keys for 785 rows. The collision is `(1, 0)`: **Muzaffarabad** and **Mirpur**, both in Jammu & Kashmir, both with `dist_lgd = 0`. A UNIQUE constraint fails at load. |
+| Ladakh is stale | **Confirmed** — only `Kargil` and `Leh Ladakh` are present. The five districts inaugurated 2026-04-29 are absent. |
+| Rajasthan is stale | **Confirmed** — 50 districts present; LGD reports 41 after the 2024-12-28 abolitions. |
+| District names are not unique | **Confirmed, with a correction.** Five names are shared across states, not "seven or more": Aurangabad, Pratapgarh, Bilaspur, Hamirpur, Balrampur. The conclusion is unchanged — never key on name. |
+
+Schema, for the ingestion code: `dtname`, `stname`, `stcode11`, `dtcode11`, `dist_lgd`, `state_lgd`,
+`year_stat`, `geometry` (WKB), `bbox` (struct). `year_stat` reads `2011_c` on the sampled rows, which is a
+useful warning in itself: the attribute table is keyed to Census 2011 even where the geometry is newer.
+
 ## Consequences
 
 - **The licence chain is not yet proven.** Clause 8(xiii) makes *Survey of India* data the standard, and
