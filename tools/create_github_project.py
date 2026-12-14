@@ -73,8 +73,17 @@ def ensure_fields(owner: str, number: str) -> None:
     for name, kind, options in wanted:
         if name in have:
             continue
-        args = ["project", "field-create", number, "--owner", owner,
-                "--name", name, "--data-type", kind]
+        args = [
+            "project",
+            "field-create",
+            number,
+            "--owner",
+            owner,
+            "--name",
+            name,
+            "--data-type",
+            kind,
+        ]
         if options:
             args += ["--single-select-options", ",".join(options)]
         gh(*args, check=False)
@@ -87,14 +96,25 @@ def ensure_fields(owner: str, number: str) -> None:
 
 def add_issues(owner: str, number: str, repo: str) -> None:
     items = json.loads(
-        gh("project", "item-list", number, "--owner", owner, "--format", "json",
-           "--limit", "500").stdout
+        gh(
+            "project", "item-list", number, "--owner", owner, "--format", "json", "--limit", "500"
+        ).stdout
     )
     on_board = {i.get("content", {}).get("title") for i in items.get("items", [])}
 
     issues = json.loads(
-        gh("issue", "list", "--repo", repo, "--state", "all", "--limit", "500",
-           "--json", "number,title").stdout
+        gh(
+            "issue",
+            "list",
+            "--repo",
+            repo,
+            "--state",
+            "all",
+            "--limit",
+            "500",
+            "--json",
+            "number,title",
+        ).stdout
     )
     added = skipped = 0
     for issue in issues:
@@ -102,8 +122,12 @@ def add_issues(owner: str, number: str, repo: str) -> None:
             skipped += 1
             continue
         url = f"https://github.com/{repo}/issues/{issue['number']}"
-        if gh("project", "item-add", number, "--owner", owner, "--url", url,
-              check=False).returncode == 0:
+        if (
+            gh(
+                "project", "item-add", number, "--owner", owner, "--url", url, check=False
+            ).returncode
+            == 0
+        ):
             added += 1
         if added and added % 10 == 0:
             print(f"  added {added}...")

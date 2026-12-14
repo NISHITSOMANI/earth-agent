@@ -21,6 +21,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Task titles contain characters (>=, en dashes) that Windows' default cp1252
+# console encoding cannot represent. CI runs on Linux under UTF-8 and never sees
+# this, so without it the tool works in CI and crashes on the dev machine.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from earth_agent.plan import PLAN_PATH, Phase, Task, all_tasks, parse_plan, validate

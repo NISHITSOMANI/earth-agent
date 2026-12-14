@@ -69,7 +69,7 @@ Verify the setup:
 ```bash
 ruff check .                              # lint
 pytest                                    # tests
-python tools/create_github_issues.py      # validate the plan, preview the issue import
+python tools/verify.py                    # everything CI runs, in one command
 ```
 
 ## Project tracking

@@ -263,8 +263,10 @@ def main() -> None:
             if done % 20 == 0 or done == 1:
                 rate = (time.time() - started) / done
                 left = (len(granules) - done) * rate / 60
-                print(f"  {day}  {value:7.3f} mm  ({contributing}/{len(weights)} cells)"
-                      f"   {rate:.1f}s/granule, ~{left:.0f} min left")
+                print(
+                    f"  {day}  {value:7.3f} mm  ({contributing}/{len(weights)} cells)"
+                    f"   {rate:.1f}s/granule, ~{left:.0f} min left"
+                )
 
     for offset in range(n_days):
         day = (args.start + dt.timedelta(days=offset)).isoformat()
