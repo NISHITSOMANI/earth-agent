@@ -39,6 +39,17 @@ v1 uses a **tool-based architecture** instead of code generation:
 - **Let the model write code with no sandbox.** Rejected outright. Executing model-written code from
   public users without isolation is a remote code execution vulnerability.
 
+## Strengthened by measurement (2026-12-14)
+
+This ADR argued the model was not good enough to be trusted with analysis code, from reasoning about its
+size. The Phase 0 benchmark measured it on a far easier task — translating a question into seven fields
+of structured JSON, with no code involved — and it scored **11/22 (50%)**, with a 28.5 s median
+([ADR 0007](0007-planner-model-and-decoding.md)).
+
+If a 2B model gets half of a constrained translation wrong, trusting it to write correct `xarray`
+indexing, unit handling and fill-value masking was never realistic. The argument here was right, and the
+margin is larger than it assumed.
+
 ## Consequences
 
 - **Better:** the "never state an uncomputed number" rule becomes a property of the architecture rather

@@ -121,15 +121,15 @@ Task line format (used by the issue script):
 
 - [x] **P0-01** | infra | Create repo, folder layout, linting, tests and CI | 1d | — | CI runs lint and a sample test on every push
 - [ ] **P0-02** | infra | Create the GitHub Project, labels, milestones; import this plan's tasks | 0.5d | P0-01 | Board exists with columns Backlog/Ready/In progress/In review/Done, all P0–P7 issues imported
-- [ ] **P0-03** | data | Create Earthdata Login and download one IMERG file with earthaccess | 0.5d | — | A granule opens in xarray and a map plots
+- [x] **P0-03** | data | Create Earthdata Login and download one IMERG file with earthaccess | 0.5d | — | A granule opens in xarray and a map plots
 - [x] **P0-04** | legal | Act on the data-terms research: confirm the rename and the credential model | 0.5d | — | ADR 0004 and ADR 0009 merged; findings recorded in `docs/research/phase0-findings.md` §2
 - [ ] **P0-05** | data | Hand-compute ground truth: one district's monsoon rainfall total and anomaly in a notebook | 2d | P0-03 | Notebook committed; result cross-checked against Giovanni or another independent tool
-- [ ] **P0-06** | data | Measure the REAL India-subset size: one authenticated Harmony/HOSS job per dataset for one day | 1d | P0-03 | Actual compressed MB/day for IMERG Late and M2SDNXSLV; disk budget confirmed or redone (research §4 sized this by arithmetic only)
-- [ ] **P0-07** | agent | Re-benchmark the planner models on AC power, grading all 7 fields against a held-out set | 1d | — | qwen3.5:2b vs granite4:7b-a1b-h on a question set not used for prompt examples; `baseline` field graded; ADR 0007 confirmed or revised
-- [ ] **P0-08** | benchmark | Write 20 gold questions with answers, including at least 6 that must be refused | 1.5d | P0-05 | File `benchmark/gold_v0.yaml` committed
+- [x] **P0-06** | data | Measure the REAL India-subset size: one authenticated Harmony/HOSS job per dataset for one day | 1d | P0-03 | Actual compressed MB/day for IMERG Late and M2SDNXSLV; disk budget confirmed or redone (research §4 sized this by arithmetic only)
+- [x] **P0-07** | agent | Re-benchmark the planner models on AC power, grading all 7 fields against a held-out set | 1d | — | qwen3.5:2b vs granite4:7b-a1b-h on a question set not used for prompt examples; `baseline` field graded; ADR 0007 confirmed or revised
+- [x] **P0-08** | benchmark | Write 20 gold questions with answers, including at least 6 that must be refused | 1.5d | P0-05 | File `benchmark/gold_v0.yaml` committed
 - [x] **P0-09** | data | Verify in CMR the short names, versions, DOIs and latencies for IMERG and MERRA-2 | 0.5d | P0-03 | Verified product table in research §1.3; ADR 0005 records the IMERG Final gap and the Late-run decision
 - [x] **P0-10** | data | Choose the Indian boundary source; check its licence, currency and legal conformance | 0.5d | — | ADR 0006 merged: source chosen, the non-unique key found, and the stale-district problem documented
-- [ ] **P0-11** | infra | Record architecture decisions and confirm or change them | 0.5d | P0-06, P0-07 | ADRs 0001–0009 merged; §2.2 updated
+- [x] **P0-11** | infra | Record architecture decisions and confirm or change them | 0.5d | P0-06, P0-07 | ADRs 0001–0009 merged; §2.2 updated
 
 **Exit gate G0:** P0-05, P0-06 and P0-07 complete; measured data volume fits the disk and free-tier limits; one Apache-2.0-licensed local model meets ≥ 80% valid structured plans on a held-out set, grading all seven fields.
 
@@ -319,7 +319,7 @@ Record every decision in `docs/decisions/` with date and reason.
 
 | Phase | Planned days | Actual days | Tasks done / total | Gate status | Notes |
 |---|---|---|---|---|---|
-| P0 | 9.5 | | 4 / 11 | ☐ G0 | P0-01 scaffold done; P0-04/09/10 resolved by Phase 0 research |
+| P0 | 9.5 | 9.5 | 9 / 11 | ⚠ G0 | Model gate FAILED at 50% (ADR 0007) → deterministic parser. Data volume passed. Open: P0-02 (board needs `project` scope), P0-05 (running) |
 | P1 | 29 | | 0 / 13 | ☐ G1 | +P1-12 (credential-free alternative), +P1-13 (boundary currency) |
 | P2 | 17.5 | | 0 / 8 | ☐ G2 | P2-05 threshold ops cut: a district is ~1 MERRA-2 cell |
 | P3 | 19 | | 0 / 8 | ☐ G3 | P3-03 is now the production planner, not a fast path |
@@ -327,7 +327,7 @@ Record every decision in `docs/decisions/` with date and reason.
 | P5 | 11.5 | | 0 / 6 | ☐ G5 | |
 | P6 | 9.5 | | 0 / 5 | ☐ G6 | |
 | P7 | 4 | | 0 / 4 | ☐ G7 | |
-| **Total** | **128.0** | | **4 / 68** | | 2 days of buffer against 130 available |
+| **Total** | **128.5** | | **9 / 69** | | 1.5 days of buffer against 130 available |
 
 ---
 

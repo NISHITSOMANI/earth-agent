@@ -38,6 +38,16 @@ makes `python3.13` appear available when it is not.
   `h5py`, GDAL-adjacent wheels) lags on the newest release, and this project cannot
   afford to debug wheel availability on a laptop.
 
+## Confirmed in practice (2026-12-14)
+
+`pip install earthaccess` resolved to **earthaccess 1.0.0**, whose metadata requires `>=3.12`. The
+machine's default interpreter (3.11.9) cannot install it at all, so this was not a precaution — it was
+load-bearing. The scientific stack installed cleanly on Anaconda's 3.12.7: `xarray 2026.12.0`,
+`numpy 2.5.5`, `h5netcdf 1.8.3`, `h5py 3.16.0`, `pyarrow`, `shapely`.
+
+Note the project's own quick-start docs still say "Python 3.8 or higher". That text is stale; the PyPI
+metadata is authoritative.
+
 ## Consequences
 
 - The virtual environment must be created explicitly from the Anaconda interpreter,

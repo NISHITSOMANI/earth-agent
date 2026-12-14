@@ -1,0 +1,51 @@
+# Architecture decision records
+
+Every choice that would be expensive to reverse, with the reasoning that produced it and the evidence
+that confirmed or corrected it. A reversed decision is marked **Superseded by NNNN** rather than edited
+away, so the trail survives. See [ADR 0001](0001-use-architecture-decision-records.md).
+
+## Status after Phase 0
+
+Phase 0 existed to replace assumptions with measurements before Phase 1 was built on them. Of the nine
+decisions below, **four were confirmed by direct measurement, two were changed outright by what the
+research found, and one failed its own acceptance gate** — which is the gate working, not the plan
+failing.
+
+| # | Decision | Status | What Phase 0 did to it |
+|---|---|---|---|
+| [0001](0001-use-architecture-decision-records.md) | Keep decision records | Accepted | — |
+| [0002](0002-target-python-3-12.md) | Target Python 3.12 | **Confirmed** | `earthaccess 1.0.0` really does require ≥3.12. The machine's default 3.11.9 cannot install it. |
+| [0003](0003-llm-plans-code-computes.md) | The model plans, tested code computes | **Strengthened** | Superseded the PRD's sandboxed code execution. The benchmark then showed the model scoring 50% on a *translation* task — far below what trusting it with analysis code would need. |
+| [0004](0004-earthdata-credentials.md) | One machine account; users never touch it | **Confirmed, and extended** | Login worked first time. Downloads then failed until a DAAC application was authorised **by hand in a browser** — a step that cannot be automated and that the ingestion account will also need. |
+| [0005](0005-imerg-late-run-as-backbone.md) | IMERG Late is the backbone, Final is opt-in | **Forced by discovery** | IMERG Final stopped on 2025-09-30, a 440-day gap, with no V08 in CMR. The product as originally designed could not have answered anything recent. |
+| [0006](0006-boundary-source-and-district-key.md) | Boundary source, surrogate key, honest refusals | **Verified against the file** | Parsed rather than trusted: `(state_lgd, dist_lgd)` really is non-unique (Muzaffarabad/Mirpur both `(1,0)`), Ladakh holds 2 districts not 7, Rajasthan 50 not 41. |
+| [0007](0007-planner-model-and-decoding.md) | `qwen3.5:2b` under Apache 2.0, native schema decoding | **Measured; model gate failed** | 11/22 (50%) exact match, 28.5 s median. Below G0's ≥80% bar and half the latency budget. The licence finding stands: the better-scoring alternative is non-commercial. |
+| [0008](0008-hosting-and-commercial-posture.md) | Non-commercial v1 on free tiers; deterministic parser in production | Accepted | Independently confirmed by 0007: no free tier can host a model, and the model is not good enough anyway. |
+| [0009](0009-project-naming.md) | `earth-agent` as the working name | Accepted | Every distinctive candidate was contested. Real brand clearance deferred to P7-05, with an attorney. |
+
+## The two that changed the product
+
+**0005 — IMERG Final stopped producing.** The PRD, the feasibility report and the original plan all
+treated Final as the citation-grade path at ~3.5 months latency. It had in fact ended 440 days earlier.
+The obvious repair — Final for old dates, Late for new — was rejected because every multi-year query
+crosses that boundary and would silently mix runs inside one chart series.
+
+**0007 — the local model is not good enough, and cannot be hosted anyway.** It failed on exactly the
+fields the earlier bake-off had forgotten to grade: `operation` and `baseline`, 9 of 18 field errors
+between them. Both are mechanical rules a parser applies correctly every time.
+
+## What is still open
+
+| Question | Where | Needed by |
+|---|---|---|
+| Boundary licence chain: Survey of India conformance, and whether the CC0 claim holds for geometry scraped from BharatMaps | 0006 | P1-13 |
+| Geometry for districts created after the file's 2023 vintage | 0006 | P1-13 |
+| Whether to drop the Earthdata dependency for a credential-free source (CHIRPS, IMD) | 0004 | P1-12 |
+| Vercel Python cold-start time, undocumented anywhere | 0008 | P4-12 |
+| Final consumer brand, cleared properly | 0009 | P7-05 |
+
+## Writing one
+
+Context, the decision, alternatives considered, and consequences — **including the bad ones**. Anything
+not verified against a primary source is marked `[unverified]` so nobody later mistakes a plausible
+assumption for a checked fact.
