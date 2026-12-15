@@ -386,14 +386,29 @@ def ingest_months(
                 on_progress(year, month, len(expected), len(expected), "cached")
             continue
 
+        # Fetch only the days not already held. The current month is the case
+        # that makes this matter: it is never "complete" until it is over,
+        # because the newest day or two have not been published yet. Re-reading
+        # the whole month on every nightly run would be thirty wasted granule
+        # reads a night, and would turn a crash twenty days into a backfill
+        # month into twenty days of rework.
+        held = (
+            {day for day in expected if day.isoformat() in done}
+            if not force and path.is_file()
+            else set()
+        )
+        wanted = set(expected) - held
+        if not wanted:
+            if on_progress:
+                on_progress(year, month, len(held), len(expected), "cached")
+            continue
+
         granules = earthaccess.search_data(
             short_name=product.short_name,
             version=product.version,
-            temporal=(expected[0].isoformat(), expected[-1].isoformat()),
-            count=len(expected) + 10,
+            temporal=(min(wanted).isoformat(), max(wanted).isoformat()),
+            count=len(wanted) + 10,
         )
-
-        wanted = set(expected)
         plan: list[_Planned] = []
         for granule in granules:
             granule_id = _granule_id(granule)
@@ -454,6 +469,26 @@ def ingest_months(
             if on_progress:
                 on_progress(year, month, 0, len(expected), "all reads failed")
             continue
+
+        # Merge with whatever the month already holds, so a partial month grows
+        # rather than being rebuilt. Days present in both are taken from the new
+        # read: a day is only re-fetched deliberately, and when it is, the fresh
+        # copy is the one that was asked for.
+        if held and path.is_file():
+            existing = xr.open_dataset(path, engine="h5netcdf", decode_timedelta=False).load()
+            try:
+                for stamp in existing.time.values:
+                    day = stamp.astype("datetime64[D]").astype(dt.date)
+                    if day in frames:
+                        continue
+                    frames[day] = existing.sel(time=stamp, drop=True).drop_vars(
+                        ["version_token", "granule_id"], errors="ignore"
+                    )
+                    record = done.get(day.isoformat())
+                    if record is not None:
+                        records.append(record)
+            finally:
+                existing.close()
 
         ordered = sorted(frames)
         dataset = xr.concat([frames[day] for day in ordered], dim="time")
