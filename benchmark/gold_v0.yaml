@@ -45,6 +45,37 @@ answerable:
       computed_on: 2026-12-15
       status: PROVISIONAL
       verified_against: pending
+      caveat: >
+        A gold value from our own reference implementation cannot grade an
+        engine built on the same method without circularity. An independent
+        cross-check (NASA Giovanni/Harmony) was attempted and is recorded
+        below; it did not close the gate, so this stays PROVISIONAL.
+      independent_crosscheck_attempt:
+        tool: tools/giovanni_crosscheck.py (P1-11)
+        attempted_on: 2026-12-15
+        method: >
+          Giovanni cannot average over a district polygon (no Indian districts
+          in its shape menu), so the bridge is four numbers over the same
+          88-cell bounding box: A (our polygon mean, cos-weighted) = our own
+          computation, same as this gold value; B (our bbox mean, cos-weighted);
+          C (our bbox mean, unweighted); D (Harmony's
+          CloudGiovanniAveragingService, same bbox, independent code and data
+          path). D vs B is the pass/fail gate (<0.5% on the total, <0.5mm on
+          every day) that would flip this item to VERIFIED.
+        results:
+          A_mm: 1333.2569
+          B_mm: 1413.29
+          C_mm: 1412.90
+          A_vs_B_pct: "+6.00% (polygon vs bbox, same weighting - a real, expected quantity, not an error: Surat's polygon covers 45% of its own bounding box)"
+          B_vs_C_pct: "-0.03% (isolates the cos-latitude weighting effect; bounded at ~0.25% as expected, confirming weighting is not a source of disagreement)"
+          D: >
+            not obtained. Harmony's CloudGiovanniAveragingService rejected every
+            query form tried (collections/precipitation and
+            collections/parameter_vars with variable=precipitation) with
+            "Bad or missing variable input for giovanni-averaging-service
+            service", despite successful authentication and a validated
+            bbox/time range. The gate remains open, not failed - a different
+            query form may resolve it. See ADR 0015.
       detail:
         n_cells: 61
         n_days: 122

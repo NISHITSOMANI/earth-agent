@@ -108,9 +108,10 @@ def imerg_district_series(districts, geometries):
     import earthaccess
     import xarray as xr
 
+    from earth_agent.data.ingest import login_with_retry
     from earth_agent.data.zonal import build_weights, zonal_mean
 
-    earthaccess.login(strategy="netrc", persist=False)
+    login_with_retry(strategy="netrc", persist=False)
     n_days = (PERIOD_END - PERIOD_START).days + 1
     granules = earthaccess.search_data(
         short_name="GPM_3IMERGDL",
