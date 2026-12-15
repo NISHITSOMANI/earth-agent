@@ -97,7 +97,7 @@ def imd_district_series(lats, lons, dates, values, districts, geometries):
         result = zonal_mean(weights, values[index])
         for district_id, value in result.as_dict().items():
             series[district_id][day.isoformat()] = value
-    return series
+    return series, weights
 
 
 def imerg_district_series(districts, geometries):

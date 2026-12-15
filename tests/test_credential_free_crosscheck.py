@@ -157,3 +157,44 @@ def test_imd_time_decodes_against_its_stated_origin(tmp_path):
 
     _lats, _lons, dates, _values = module.read_imd(path)
     assert dates[0] == dt.date(2023, 6, 1)
+
+
+# --- the IMD zonal path, end to end on a synthetic grid ----------------------
+
+
+def test_imd_district_series_returns_series_and_weights_for_the_period():
+    """Calls the function main() calls, with the shape main() unpacks. A refactor
+    once changed this return value and only a live run caught it."""
+    import datetime as dt
+
+    from shapely import box
+
+    from earth_agent.data.boundaries import District, DistrictStatus
+
+    district = District(
+        district_id="test/square",
+        name="Square",
+        state="Test",
+        state_raw="TEST",
+        dist_lgd=1,
+        state_lgd=1,
+        stcode11="",
+        dtcode11="",
+        year_stat="",
+        geometry_hash="x",
+        bbox=(70.0, 10.0, 70.5, 10.5),
+        area_deg2=0.25,
+        status=DistrictStatus.AVAILABLE,
+    )
+    lats = np.array([10.125, 10.375, 10.625])
+    lons = np.array([70.125, 70.375, 70.625])
+    dates = [dt.date(2023, 5, 31), dt.date(2023, 6, 1), dt.date(2023, 6, 2)]
+    values = np.full((3, 3, 3), 4.0)
+
+    series, weights = module.imd_district_series(
+        lats, lons, dates, values, [district], {"test/square": box(70.0, 10.0, 70.5, 10.5)}
+    )
+    # 31 May is outside the 2023 monsoon period and must not appear.
+    assert set(series["test/square"]) == {"2023-06-01", "2023-06-02"}
+    assert series["test/square"]["2023-06-01"] == pytest.approx(4.0)
+    assert weights.cells_for("test/square") == 4
