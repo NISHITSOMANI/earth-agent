@@ -351,3 +351,81 @@ def test_reading_metadata_from_a_foreign_parquet_file_is_refused(tmp_path):
     pq.write_table(pa.table({"x": [1, 2, 3]}), path)
     with pytest.raises(StoreError, match="no earth_agent provenance"):
         read_metadata(path)
+
+
+# --- reproducing the Phase 0 ground truth -----------------------------------
+#
+# P0-05 hand-computed Surat's 2023 monsoon rainfall as 1333.26 mm over 61 IMERG
+# cells and 122 days, by a separate script (tools/ground_truth.py) that streams
+# granules one at a time and loops over cells in Python. The store reaches the
+# same number by a completely different road: a month-at-a-time ingestion, a
+# cached sparse weight matrix, float32 Parquet, and a SQL sum.
+#
+# This is the acceptance criterion for P1-07 and part of P1-11. It skips until
+# the backfill reaches 2023 — the backfill runs newest-first, so recent years
+# land before historical ones.
+
+GROUND_TRUTH_PATH = "docs/research/ground-truth-surat-2023.json"
+
+
+def load_ground_truth():
+    import json
+
+    from earth_agent.paths import REPO_ROOT
+
+    path = REPO_ROOT / GROUND_TRUTH_PATH
+    if not path.is_file():
+        pytest.skip(f"{GROUND_TRUTH_PATH} is missing")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@built
+@pytest.mark.slow
+def test_the_store_reproduces_the_phase_0_ground_truth(connection):
+    truth = load_ground_truth()
+    first = truth["period"]["start"]
+    last = truth["period"]["end"]
+
+    row = connection.execute(
+        "SELECT sum(value), count(*), max(n_cells) FROM observations "
+        "WHERE district_id = 'gujarat/surat' AND date BETWEEN ? AND ?",
+        [first, last],
+    ).fetchone()
+    total, days, cells = row
+
+    if not days or days < truth["n_days"]:
+        pytest.skip(
+            f"the store holds {days or 0} of {truth['n_days']} days for {first}..{last}; "
+            "the backfill has not reached 2023 yet"
+        )
+
+    assert cells == truth["n_cells"] == 61
+    assert days == truth["n_days"] == 122
+    # float32 storage over 122 summed values: ~1e-5 relative is the floor.
+    assert total == pytest.approx(truth["season_total_mm"], rel=1e-4)
+
+
+@built
+@pytest.mark.slow
+def test_the_store_reproduces_the_ground_truth_day_by_day(connection):
+    """The season total agreeing could hide two days' values swapped. The daily
+    series agreeing could not."""
+    truth = load_ground_truth()
+    series = truth["series"]
+
+    rows = connection.execute(
+        "SELECT date, value FROM observations "
+        "WHERE district_id = 'gujarat/surat' AND date BETWEEN ? AND ? ORDER BY date",
+        [truth["period"]["start"], truth["period"]["end"]],
+    ).fetchall()
+    if len(rows) < len(series):
+        pytest.skip(
+            f"the store holds {len(rows)} of {len(series)} days; "
+            "the backfill has not reached 2023 yet"
+        )
+
+    for day, value in rows:
+        expected = series[day.isoformat()]
+        # An absolute floor as well as a relative one: many monsoon days are
+        # near zero, where a relative tolerance is meaningless.
+        assert value == pytest.approx(expected, rel=1e-4, abs=1e-4), day
