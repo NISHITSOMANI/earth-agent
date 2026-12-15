@@ -44,7 +44,17 @@ TYPE_COLOURS = {
 
 def gh(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     """Run a ``gh`` command, capturing output."""
-    return subprocess.run(["gh", *args], capture_output=True, text=True, check=check)
+    # encoding is explicit: subprocess defaults to the locale codec, which on
+    # Windows is cp1252 and silently mangles the en dashes and >= signs in task
+    # titles. That made the duplicate check miss, and created four duplicate issues.
+    return subprocess.run(
+        ["gh", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=check,
+    )
 
 
 def require_gh() -> None:
@@ -145,11 +155,67 @@ def sync_issues(repo: str, phases: dict[str, Phase]) -> None:
     print(f"\nissues: {created} created, {skipped} already present")
 
 
+def reconcile(repo: str, phases: dict[str, Phase]) -> int:
+    """Compare the plan against GitHub and report drift. Returns an exit code.
+
+    Worth having because drift is silent: a retitled task creates a new issue and
+    orphans the old one, and an encoding fault can duplicate issues that already
+    exist. Both happened before this check existed.
+    """
+    tasks = all_tasks(phases)
+    planned = {t.issue_title for t in tasks}
+    done = sum(1 for t in tasks if t.done)
+
+    issues = json.loads(
+        gh(
+            "issue",
+            "list",
+            "--repo",
+            repo,
+            "--state",
+            "all",
+            "--limit",
+            "300",
+            "--json",
+            "number,title,state",
+        ).stdout
+    )
+    open_issues = {i["title"]: i["number"] for i in issues if i["state"] == "OPEN"}
+    all_titles = {i["title"] for i in issues}
+
+    missing = planned - all_titles
+    unplanned = set(open_issues) - planned
+    seen: dict[str, list[int]] = {}
+    for issue in issues:
+        if issue["state"] == "OPEN":
+            seen.setdefault(issue["title"], []).append(issue["number"])
+    duplicates = {t: ns for t, ns in seen.items() if len(ns) > 1}
+
+    print(f"  plan tasks          {len(tasks)}  ({done} done)")
+    print(f"  open issues         {len(open_issues)}  (expected {len(tasks) - done})")
+    for label, items in [("planned but absent", missing), ("open but unplanned", unplanned)]:
+        print(f"  {label}  {len(items)}")
+        for item in sorted(items):
+            print(f"    - {item}")
+    print(f"  duplicate titles    {len(duplicates)}")
+    for title, numbers in duplicates.items():
+        print(f"    - {numbers}: {title}")
+
+    if missing or unplanned or duplicates:
+        print("\nTracker has drifted from the plan.")
+        return 1
+    print("\nTracker matches the plan.")
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", type=Path, default=PLAN_PATH)
     parser.add_argument("--repo", help="OWNER/NAME")
     parser.add_argument("--apply", action="store_true", help="create labels, milestones and issues")
+    parser.add_argument(
+        "--check", action="store_true", help="compare the plan against GitHub and report drift"
+    )
     args = parser.parse_args()
 
     phases = parse_plan(args.plan)
@@ -161,6 +227,12 @@ def main() -> None:
             print(f"  - {problem}")
         sys.exit(1)
     print("Plan integrity: OK\n")
+
+    if args.check:
+        if not args.repo:
+            sys.exit("--repo OWNER/NAME is required with --check")
+        require_gh()
+        sys.exit(reconcile(args.repo, phases))
 
     if not args.apply:
         for task in all_tasks(phases):

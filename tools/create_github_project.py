@@ -27,7 +27,17 @@ DEFAULT_TITLE = "Earth Agent"
 
 
 def gh(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["gh", *args], capture_output=True, text=True, check=check)
+    # encoding is explicit: subprocess defaults to the locale codec, which on
+    # Windows is cp1252 and silently mangles the en dashes and >= signs in task
+    # titles. That made the duplicate check miss, and created four duplicate issues.
+    return subprocess.run(
+        ["gh", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=check,
+    )
 
 
 def require_scope() -> None:
