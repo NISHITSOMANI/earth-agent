@@ -1,0 +1,426 @@
+# District name aliases.
+#
+# The boundary file spells district names inconsistently: some are the current
+# official form (Gurugram, Bengaluru Urban, Prayagraj), others are the Census
+# 2011 transliteration (Ahmadabad, Dohad, Banas Kantha), and at least one is
+# simply misspelled (Visakhapatanam). A user will write whichever they know.
+#
+# Each entry maps one canonical district - identified by the state and name AS
+# THE FILE SPELLS THEM - to the other names it answers to.
+#
+# Three rules:
+#
+# 1. An alias names a district in a specific state. "Chhatrapati Sambhajinagar"
+#    unambiguously means Maharashtra's Aurangabad, so it belongs here;
+#    "Aurangabad" alone is genuinely ambiguous between Maharashtra and Bihar,
+#    so it is NOT aliased and the resolver reports the ambiguity instead.
+# 2. Aliases are compared after normalisation (lower case, no diacritics, no
+#    punctuation, the word "district" dropped), so "Cooch Behar",
+#    "cooch-behar" and "Cooch Behar District" are one entry, not three.
+# 3. The loader refuses an alias that resolves to two different districts.
+#    A resolver that has to guess is a resolver that will guess wrong.
+#
+# This table handles spelling and renaming. It is not fuzzy matching: typos and
+# near-misses are P2-02's problem, and a second weaker matcher here would mean
+# two places deciding what a name means.
+
+aliases:
+  # --- Andhra Pradesh: one outright misspelling in the file, and initialisms
+  - canonical: {state: ANDHRA PRADESH, name: Visakhapatanam}
+    names: [Visakhapatnam, Vizag, Vishakhapatnam, Waltair]
+  - canonical: {state: ANDHRA PRADESH, name: Spsr Nellore}
+    names: [Nellore, SPSR Nellore, Sri Potti Sriramulu Nellore]
+  - canonical: {state: ANDHRA PRADESH, name: "Y.S.R."}
+    names: [YSR, YSR Kadapa, Kadapa, Cuddapah]
+  - canonical: {state: ANDHRA PRADESH, name: Ntr}
+    names: [NTR, NTR District, Vijayawada]
+  - canonical: {state: ANDHRA PRADESH, name: Anantapur}
+    names: [Ananthapuramu, Anantapuramu]
+  - canonical: {state: ANDHRA PRADESH, name: Alluri Sitharama Raju}
+    names: [Alluri Sitarama Raju, ASR]
+
+  # --- Assam
+  - canonical: {state: ASSAM, name: Marigaon}
+    names: [Morigaon]
+  - canonical: {state: ASSAM, name: Kamrup Metro}
+    names: [Kamrup Metropolitan, Guwahati]
+  - canonical: {state: ASSAM, name: Dima Hasao}
+    names: [North Cachar Hills, Dima Hasao]
+  - canonical: {state: ASSAM, name: Sivasagar}
+    names: [Sibsagar, Shivsagar]
+  - canonical: {state: ASSAM, name: South Salmara Mancachar}
+    names: [South Salmara, South Salmara-Mankachar]
+
+  # --- Bihar
+  - canonical: {state: BIHAR, name: Pashchim Champaran}
+    names: [West Champaran, Bettiah, Paschim Champaran]
+  - canonical: {state: BIHAR, name: Purbi Champaran}
+    names: [East Champaran, Motihari, Purba Champaran]
+  - canonical: {state: BIHAR, name: "Kaimur (Bhabua)"}
+    names: [Kaimur, Bhabua, Kaimur Bhabua]
+  - canonical: {state: BIHAR, name: Purnia}
+    names: [Purnea]
+
+  # --- Delhi. The file names these by compass point alone, which nobody says.
+  - canonical: {state: DELHI, name: Central}
+    names: [Central Delhi]
+  - canonical: {state: DELHI, name: East}
+    names: [East Delhi]
+  - canonical: {state: DELHI, name: North}
+    names: [North Delhi]
+  - canonical: {state: DELHI, name: North East}
+    names: [North East Delhi, Northeast Delhi]
+  - canonical: {state: DELHI, name: North West}
+    names: [North West Delhi, Northwest Delhi]
+  - canonical: {state: DELHI, name: South}
+    names: [South Delhi]
+  - canonical: {state: DELHI, name: South East}
+    names: [South East Delhi, Southeast Delhi]
+  - canonical: {state: DELHI, name: South West}
+    names: [South West Delhi, Southwest Delhi]
+  - canonical: {state: DELHI, name: West}
+    names: [West Delhi]
+  - canonical: {state: DELHI, name: Shahdara}
+    names: [Shahdara Delhi]
+
+  # --- Gujarat: the file uses Census 2011 transliterations throughout
+  - canonical: {state: GUJARAT, name: Ahmadabad}
+    names: [Ahmedabad, Amdavad]
+  - canonical: {state: GUJARAT, name: Dohad}
+    names: [Dahod]
+  - canonical: {state: GUJARAT, name: Banas Kantha}
+    names: [Banaskantha, Palanpur]
+  - canonical: {state: GUJARAT, name: Sabar Kantha}
+    names: [Sabarkantha, Himatnagar]
+  - canonical: {state: GUJARAT, name: Panch Mahals}
+    names: [Panchmahal, Panchmahals, Godhra]
+  - canonical: {state: GUJARAT, name: Mahesana}
+    names: [Mehsana]
+  - canonical: {state: GUJARAT, name: Kachchh}
+    names: [Kutch, Kuchchh, Bhuj]
+  - canonical: {state: GUJARAT, name: Arvalli}
+    names: [Aravalli, Aravali]
+  - canonical: {state: GUJARAT, name: Chhotaudepur}
+    names: [Chhota Udaipur, Chhotaudaipur, Chhota Udepur]
+  - canonical: {state: GUJARAT, name: Dang}
+    names: [The Dangs, Dangs, Ahwa]
+  - canonical: {state: GUJARAT, name: Vadodara}
+    names: [Baroda]
+  - canonical: {state: GUJARAT, name: Devbhumi Dwarka}
+    names: [Devbhoomi Dwarka, Dwarka]
+
+  # --- Haryana
+  - canonical: {state: HARYANA, name: Gurugram}
+    names: [Gurgaon]
+  - canonical: {state: HARYANA, name: Nuh}
+    names: [Mewat]
+  - canonical: {state: HARYANA, name: Charki Dadri}
+    names: [Charkhi Dadri, Dadri]
+  - canonical: {state: HARYANA, name: Hisar}
+    names: [Hissar]
+  - canonical: {state: HARYANA, name: Yamunanagar}
+    names: [Yamuna Nagar]
+
+  # --- Karnataka: renamed en masse in 2014, and the file took the new names
+  - canonical: {state: KARNATAKA, name: Bengaluru Urban}
+    names: [Bangalore, Bangalore Urban, Bengaluru]
+  - canonical: {state: KARNATAKA, name: Bengaluru Rural}
+    names: [Bangalore Rural]
+  - canonical: {state: KARNATAKA, name: Mysuru}
+    names: [Mysore]
+  - canonical: {state: KARNATAKA, name: Kalaburagi}
+    names: [Gulbarga]
+  - canonical: {state: KARNATAKA, name: Ballari}
+    names: [Bellary]
+  - canonical: {state: KARNATAKA, name: Belagavi}
+    names: [Belgaum]
+  - canonical: {state: KARNATAKA, name: Vijayapura}
+    names: [Bijapur Karnataka, Vijayapur]
+  - canonical: {state: KARNATAKA, name: Shivamogga}
+    names: [Shimoga]
+  - canonical: {state: KARNATAKA, name: Tumakuru}
+    names: [Tumkur]
+  - canonical: {state: KARNATAKA, name: Chikkamagaluru}
+    names: [Chikmagalur, Chickmagalur]
+  - canonical: {state: KARNATAKA, name: Chamarajanagara}
+    names: [Chamarajanagar, Chamrajnagar]
+  - canonical: {state: KARNATAKA, name: Chikkaballapura}
+    names: [Chikballapur, Chikkaballapur]
+  - canonical: {state: KARNATAKA, name: Bagalkote}
+    names: [Bagalkot]
+  - canonical: {state: KARNATAKA, name: Davangere}
+    names: [Davanagere]
+  - canonical: {state: KARNATAKA, name: Dakshina Kannada}
+    names: [South Canara, South Kanara, Mangaluru, Mangalore]
+  - canonical: {state: KARNATAKA, name: Uttara Kannada}
+    names: [North Canara, North Kanara, Karwar]
+
+  # --- Kerala: the colonial names are still in common use
+  - canonical: {state: KERALA, name: Thiruvananthapuram}
+    names: [Trivandrum]
+  - canonical: {state: KERALA, name: Kozhikode}
+    names: [Calicut]
+  - canonical: {state: KERALA, name: Thrissur}
+    names: [Trichur]
+  - canonical: {state: KERALA, name: Ernakulam}
+    names: [Kochi, Cochin]
+  - canonical: {state: KERALA, name: Alappuzha}
+    names: [Alleppey]
+  - canonical: {state: KERALA, name: Kollam}
+    names: [Quilon]
+  - canonical: {state: KERALA, name: Kannur}
+    names: [Cannanore]
+  - canonical: {state: KERALA, name: Palakkad}
+    names: [Palghat]
+  - canonical: {state: KERALA, name: Kasaragod}
+    names: [Kasargod, Kasaragode]
+
+  # --- Ladakh
+  - canonical: {state: LADAKH, name: Leh Ladakh}
+    names: [Leh]
+
+  # --- Maharashtra: two 2023 renames the file predates
+  - canonical: {state: MAHARASHTRA, name: Aurangabad}
+    names: [Chhatrapati Sambhajinagar, Sambhajinagar]
+  - canonical: {state: MAHARASHTRA, name: Osmanabad}
+    names: [Dharashiv]
+  - canonical: {state: MAHARASHTRA, name: Ahmednagar}
+    names: [Ahilyanagar, Ahmadnagar, Ahilya Nagar]
+  - canonical: {state: MAHARASHTRA, name: Mumbai}
+    names: [Mumbai City, Bombay]
+  - canonical: {state: MAHARASHTRA, name: Buldhana}
+    names: [Buldana]
+  - canonical: {state: MAHARASHTRA, name: Raigad}
+    names: [Raigarh Maharashtra, Alibag]
+  - canonical: {state: MAHARASHTRA, name: Gondia}
+    names: [Gondiya]
+
+  # --- Odisha
+  - canonical: {state: ODISHA, name: Anugul}
+    names: [Angul]
+  - canonical: {state: ODISHA, name: Baleshwar}
+    names: [Balasore]
+  - canonical: {state: ODISHA, name: Balangir}
+    names: [Bolangir, Balangir]
+  - canonical: {state: ODISHA, name: Kendujhar}
+    names: [Keonjhar]
+  - canonical: {state: ODISHA, name: Khordha}
+    names: [Khurda, Bhubaneswar]
+  - canonical: {state: ODISHA, name: Jajapur}
+    names: [Jajpur]
+  - canonical: {state: ODISHA, name: Jagatsinghapur}
+    names: [Jagatsinghpur]
+  - canonical: {state: ODISHA, name: Sonepur}
+    names: [Subarnapur, Sonapur]
+  - canonical: {state: ODISHA, name: Nabarangpur}
+    names: [Nabarangapur, Nowrangpur]
+  - canonical: {state: ODISHA, name: Sundargarh}
+    names: [Sundergarh, Sundargarh]
+  - canonical: {state: ODISHA, name: Boudh}
+    names: [Baudh, Bauda]
+  - canonical: {state: ODISHA, name: Deogarh}
+    names: [Debagarh]
+
+  # --- Puducherry
+  - canonical: {state: PUDUCHERRY, name: Pondicherry}
+    names: [Puducherry, Pondy]
+
+  # --- Tamil Nadu
+  - canonical: {state: TAMIL NADU, name: Tuticorin}
+    names: [Thoothukudi, Thoothukkudi]
+  - canonical: {state: TAMIL NADU, name: The Nilgiris}
+    names: [Nilgiris, Ooty, Udhagamandalam]
+  - canonical: {state: TAMIL NADU, name: Kanniyakumari}
+    names: [Kanyakumari, Nagercoil]
+  - canonical: {state: TAMIL NADU, name: Tirupathur}
+    names: [Tirupattur]
+  - canonical: {state: TAMIL NADU, name: Villupuram}
+    names: [Viluppuram]
+  - canonical: {state: TAMIL NADU, name: Thiruvallur}
+    names: [Tiruvallur]
+  - canonical: {state: TAMIL NADU, name: Thiruvarur}
+    names: [Tiruvarur]
+  - canonical: {state: TAMIL NADU, name: Tiruchirappalli}
+    names: [Trichy, Tiruchirapalli, Trichinopoly]
+  - canonical: {state: TAMIL NADU, name: Sivaganga}
+    names: [Sivagangai]
+  - canonical: {state: TAMIL NADU, name: Tiruppur}
+    names: [Tirupur]
+
+  # --- Telangana
+  - canonical: {state: TELANGANA, name: Hanumakonda}
+    names: [Warangal Urban, Hanamkonda]
+  - canonical: {state: TELANGANA, name: Warangal}
+    names: [Warangal Rural]
+  - canonical: {state: TELANGANA, name: Jangoan}
+    names: [Jangaon]
+  - canonical: {state: TELANGANA, name: Jagitial}
+    names: [Jagtial]
+  - canonical: {state: TELANGANA, name: Medchal Malkajgiri}
+    names: [Medchal, Medchal-Malkajgiri]
+  - canonical: {state: TELANGANA, name: Ranga Reddy}
+    names: [Rangareddy, Ranga Reddi, K V Rangareddy]
+  - canonical: {state: TELANGANA, name: Kumuram Bheem Asifabad}
+    names: [Asifabad, Komaram Bheem, Kumuram Bheem]
+  - canonical: {state: TELANGANA, name: Mahabubnagar}
+    names: [Mahbubnagar, Palamuru]
+
+  # --- Uttar Pradesh: the 2018 renames, plus Census spellings
+  - canonical: {state: UTTAR PRADESH, name: Prayagraj}
+    names: [Allahabad]
+  - canonical: {state: UTTAR PRADESH, name: Ayodhya}
+    names: [Faizabad]
+  - canonical: {state: UTTAR PRADESH, name: Kushi Nagar}
+    names: [Kushinagar, Kushi Nagar, Padrauna]
+  - canonical: {state: UTTAR PRADESH, name: Sant Kabeer Nagar}
+    names: [Sant Kabir Nagar]
+  # "Lakhimpur" alone is NOT aliased here: Assam has a real district of that
+  # name, and an alias that shadows a real name hijacks lookups for it.
+  - canonical: {state: UTTAR PRADESH, name: Kheri}
+    names: [Lakhimpur Kheri]
+  - canonical: {state: UTTAR PRADESH, name: Budaun}
+    names: [Badaun, Badayun]
+  - canonical: {state: UTTAR PRADESH, name: Bhadohi}
+    names: [Sant Ravidas Nagar, Sant Ravidas Nagar Bhadohi]
+  - canonical: {state: UTTAR PRADESH, name: Rae Bareli}
+    names: [Raebareli, Rai Bareli]
+  - canonical: {state: UTTAR PRADESH, name: Siddharth Nagar}
+    names: [Siddharthnagar, Siddharth Nagar]
+  - canonical: {state: UTTAR PRADESH, name: Gautam Buddha Nagar}
+    names: [Gautam Budh Nagar, Noida, Greater Noida]
+  - canonical: {state: UTTAR PRADESH, name: Hathras}
+    names: [Mahamaya Nagar]
+  - canonical: {state: UTTAR PRADESH, name: Kanpur Nagar}
+    names: [Kanpur]
+  - canonical: {state: UTTAR PRADESH, name: Amroha}
+    names: [Jyotiba Phule Nagar, J P Nagar]
+  - canonical: {state: UTTAR PRADESH, name: Sambhal}
+    names: [Bhim Nagar]
+  - canonical: {state: UTTAR PRADESH, name: Shamli}
+    names: [Prabuddh Nagar]
+
+  # --- Uttarakhand
+  - canonical: {state: UTTARAKHAND, name: Haridwar}
+    names: [Hardwar]
+  # The file spells this "Udam Singh Nagar", one h short of the official form.
+  - canonical: {state: UTTARAKHAND, name: Udam Singh Nagar}
+    names: [Udham Singh Nagar, Udhamsingh Nagar, US Nagar, Rudrapur]
+  - canonical: {state: UTTARAKHAND, name: Pauri Garhwal}
+    names: [Garhwal, Pauri]
+  - canonical: {state: UTTARAKHAND, name: Tehri Garhwal}
+    names: [Tehri, New Tehri]
+  - canonical: {state: UTTARAKHAND, name: Uttar Kashi}
+    names: [Uttarkashi]
+  - canonical: {state: UTTARAKHAND, name: Rudra Prayag}
+    names: [Rudraprayag]
+
+  # --- West Bengal: the file inverts the compass words and spells Parganas oddly
+  - canonical: {state: WEST BENGAL, name: 24 Paraganas North}
+    names: [North 24 Parganas, North Twenty Four Parganas, Barasat, 24 Parganas North]
+  - canonical: {state: WEST BENGAL, name: 24 Paraganas South}
+    names: [South 24 Parganas, South Twenty Four Parganas, Alipore, 24 Parganas South]
+  - canonical: {state: WEST BENGAL, name: Coochbehar}
+    names: [Cooch Behar, Koch Bihar]
+  - canonical: {state: WEST BENGAL, name: Maldah}
+    names: [Malda, Maldah]
+  - canonical: {state: WEST BENGAL, name: Medinipur East}
+    names: [Purba Medinipur, East Midnapore, East Medinipur, Purba Midnapore]
+  - canonical: {state: WEST BENGAL, name: Medinipur West}
+    names: [Paschim Medinipur, West Midnapore, West Medinipur, Paschim Midnapore]
+  - canonical: {state: WEST BENGAL, name: Dinajpur Uttar}
+    names: [Uttar Dinajpur, North Dinajpur, Raiganj]
+  - canonical: {state: WEST BENGAL, name: Dinajpur Dakshin}
+    names: [Dakshin Dinajpur, South Dinajpur, Balurghat]
+  - canonical: {state: WEST BENGAL, name: Hooghly}
+    names: [Hugli, Chinsurah]
+  - canonical: {state: WEST BENGAL, name: Purulia}
+    names: [Puruliya]
+  - canonical: {state: WEST BENGAL, name: Purba Bardhaman}
+    names: [East Burdwan, Purba Barddhaman, East Bardhaman, Burdwan]
+  - canonical: {state: WEST BENGAL, name: Paschim Bardhaman}
+    names: [West Burdwan, Paschim Barddhaman, West Bardhaman, Asansol]
+  - canonical: {state: WEST BENGAL, name: Kolkata}
+    names: [Calcutta]
+
+  # --- Madhya Pradesh
+  - canonical: {state: MADHYA PRADESH, name: Narmadapuram}
+    names: [Hoshangabad]
+  - canonical: {state: MADHYA PRADESH, name: East Nimar}
+    names: [Khandwa, Purvi Nimar]
+  - canonical: {state: MADHYA PRADESH, name: Khargone}
+    names: [West Nimar, Pashchim Nimar]
+
+  # --- Jharkhand
+  - canonical: {state: JHARKHAND, name: West Singhbhum}
+    names: [Pashchimi Singhbhum, Paschimi Singhbhum, Chaibasa]
+  # The file spells this "East Singhbum", one h short. Both spellings route here.
+  - canonical: {state: JHARKHAND, name: East Singhbum}
+    names: [East Singhbhum, Purbi Singhbhum, Purbi Singhbhoom, Jamshedpur]
+  - canonical: {state: JHARKHAND, name: Saraikela Kharsawan}
+    names: [Seraikela Kharsawan, Saraikela, Seraikella, Saraikela-Kharsawan]
+  - canonical: {state: JHARKHAND, name: Sahebganj}
+    names: [Sahibganj]
+  - canonical: {state: JHARKHAND, name: Palamu}
+    names: [Palamau, Daltonganj]
+
+  # --- Chhattisgarh
+  - canonical: {state: CHHATTISGARH, name: Bastar}
+    names: [Jagdalpur]
+  - canonical: {state: CHHATTISGARH, name: Dantewada}
+    names: [Dakshin Bastar Dantewada, South Bastar Dantewada]
+  - canonical: {state: CHHATTISGARH, name: Kanker}
+    names: [Uttar Bastar Kanker, North Bastar Kanker]
+  - canonical: {state: CHHATTISGARH, name: Kabirdham}
+    names: [Kawardha, Kabeerdham]
+  - canonical: {state: CHHATTISGARH, name: Korea}
+    names: [Koriya, Baikunthpur]
+  - canonical: {state: CHHATTISGARH, name: Gaurella Pendra Marwahi}
+    names: [Gaurela Pendra Marwahi, GPM, Pendra]
+
+  # --- Punjab
+  - canonical: {state: PUNJAB, name: "S.A.S Nagar"}
+    names: [Mohali, SAS Nagar, Ajitgarh, Sahibzada Ajit Singh Nagar]
+  - canonical: {state: PUNJAB, name: Shahid Bhagat Singh Nagar}
+    names: [Nawanshahr, SBS Nagar, Nawanshahar]
+  - canonical: {state: PUNJAB, name: Ferozepur}
+    names: [Firozpur, Ferozpur, Firozepur]
+  - canonical: {state: PUNJAB, name: Sri Muktsar Sahib}
+    names: [Muktsar, Shri Muktsar Sahib]
+  - canonical: {state: PUNJAB, name: Rupnagar}
+    names: [Ropar]
+  - canonical: {state: PUNJAB, name: Malerkotla}
+    names: [Maler Kotla]
+
+  # --- Rajasthan
+  - canonical: {state: RAJASTHAN, name: Jhunjhunu}
+    names: [Jhunjhunun]
+  - canonical: {state: RAJASTHAN, name: Dholpur}
+    names: [Dhaulpur]
+  - canonical: {state: RAJASTHAN, name: Ganganagar}
+    names: [Sri Ganganagar, Shri Ganganagar]
+  - canonical: {state: RAJASTHAN, name: Gangapurcity}
+    names: [Gangapur City, Gangapur]
+
+  # --- Himachal Pradesh
+  - canonical: {state: HIMACHAL PRADESH, name: Lahul And Spiti}
+    names: [Lahaul and Spiti, Lahaul Spiti, Lahul Spiti, Keylong]
+
+  # --- Jammu & Kashmir
+  - canonical: {state: JAMMU & KASHMIR, name: Budgam}
+    names: [Badgam]
+  - canonical: {state: JAMMU & KASHMIR, name: Poonch}
+    names: [Punch]
+
+  # --- Andaman & Nicobar
+  - canonical: {state: ANDAMAN & NICOBAR, name: Nicobars}
+    names: [Nicobar, Car Nicobar]
+  - canonical: {state: ANDAMAN & NICOBAR, name: South Andamans}
+    names: [South Andaman, Port Blair]
+  - canonical: {state: ANDAMAN & NICOBAR, name: North And Middle Andaman}
+    names: [North and Middle Andaman, Mayabunder]
+
+  # --- Dadra, Nagar Haveli, Daman & Diu
+  # The state name contains commas. Unquoted inside a YAML flow mapping, the
+  # first comma ends the value and the key silently becomes "DADRA".
+  - canonical: {state: "DADRA,NAGAR HAVELI,DAMAN & DIU", name: Dadra And Nagar Haveli}
+    names: [Dadra and Nagar Haveli, Dadra & Nagar Haveli, Silvassa, DNH]

@@ -1,0 +1,113 @@
+# What has changed since the boundary file's vintage, and what we therefore refuse.
+#
+# ADR 0006: "Districts changed since the file's ~mid-2023 vintage must be refused,
+# not approximated." An override table of LGD codes cannot manufacture a polygon,
+# and the upstream BharatMaps service is token-gated, so there is no self-service
+# path to current geometry. For an affected district the honest answer is a refusal
+# that explains the boundary change.
+#
+# THIS TABLE IS DELIBERATELY INCOMPLETE. `completeness: partial` is not an
+# oversight, it is the current state of knowledge, and `completed_by` names the
+# task that closes it. Until then, a state known to have been reorganised is
+# marked suspect WHOLE, because a district abolished in 2024 returned its
+# territory to neighbours whose polygons are therefore also stale - and we cannot
+# yet say which neighbours. Refusing a state we could partly answer is a visible
+# cost; answering with a polygon that no longer exists is an invisible one, and
+# this product exists to prefer the visible kind.
+
+vintage: 2023-07-01
+vintage_note: >-
+  The file carries no single vintage marker. Its `year_stat` column reads 2011_c on
+  622 of 785 rows and ranges up to 2023 on 19, so the attribute table is keyed to
+  Census 2011 even where the geometry is newer. ADR 0006 settled on a ~mid-2023
+  vintage from the newest rows; 2023-07-01 is that estimate, not a published date.
+source: https://github.com/ramSeraph/indian_admin_boundaries
+source_layer: LGD_Districts
+licence: CC0 1.0
+licence_note: >-
+  The CC0 declaration is a third party's assertion over geometry scraped from
+  BharatMaps and attributed to the Local Government Directory. India's DST
+  Guidelines (Feb 2021) clause 8(xiii) make Survey of India published maps the
+  standard, and this is not SoI data. The licence chain is UNPROVEN. No commercial
+  claim may rest on this layer until P1-13 resolves it (ADR 0006, Consequences).
+completeness: partial
+completed_by: P1-13
+checked_on: 2026-12-15
+
+# Districts present in our file whose polygon no longer describes a real district.
+# Each needs a primary source. Empty until P1-13 enumerates them individually:
+# everything known today is recorded at state level under `suspect_states`, which
+# is the honest granularity for what we currently know.
+superseded: []
+
+# States known to have been reorganised since the vintage, where the affected
+# districts have not yet been enumerated. Every district in such a state is
+# refused until P1-13 narrows this to the districts actually affected.
+suspect_states:
+  - state: LADAKH
+    reason: >-
+      Ladakh had five new districts inaugurated on 2026-04-29, taking it from 2 to 7.
+      This file holds only Kargil and Leh Ladakh, drawn at their pre-split extent, so
+      both polygons now cover territory that belongs to the new districts. Until the
+      new boundaries are sourced, no Ladakh district can be answered for.
+    evidence: docs/decisions/0006-boundary-source-and-district-key.md
+  - state: RAJASTHAN
+    reason: >-
+      Nine districts created in 2023 were abolished on 2024-12-28, taking Rajasthan
+      from 50 to 41. Their territory returned to neighbouring districts, so the
+      neighbours' boundaries changed too - and which neighbours has not been
+      established. This file still holds all 50. Until the changes are enumerated,
+      no Rajasthan district can be answered for.
+    evidence: docs/decisions/0006-boundary-source-and-district-key.md
+
+# Districts that exist today but were created after this file's vintage, so there
+# is no polygon for them at all. Listed so that asking for one produces "this
+# district was created after our boundary data" rather than "no such place".
+# [unverified] The five Ladakh names are not yet confirmed against a gazette
+# notification; P1-13 confirms or corrects them.
+missing: []
+
+# Districts whose polygon covers territory India claims but does not administer.
+# A statistic for one would average terrain where IMERG and MERRA-2 are essentially
+# unvalidated, so these are never reported without saying so.
+unadministered:
+  - state: JAMMU & KASHMIR
+    name: Muzaffarabad
+    reason: >-
+      Wholly within Pakistan-administered Kashmir. It carries no LGD code - it is one
+      half of the (state_lgd, dist_lgd) = (1, 0) collision that makes the obvious
+      primary key unusable.
+  - state: JAMMU & KASHMIR
+    name: Mirpur
+    reason: >-
+      Wholly within Pakistan-administered Kashmir, and the other half of the (1, 0)
+      key collision.
+
+# Mandatory caveats attached to specific districts, by limitation code. These are
+# district-level counterparts to the product-level limitations in the registry.
+caveats:
+  - state: LADAKH
+    name: Leh Ladakh
+    caveats: [boundary.leh_unadministered_extent]
+    reason: >-
+      The largest polygon in the file, spanning 72.51-80.35E and 32.34-37.09N. It
+      includes Aksai Chin, Gilgit-Baltistan and the Shaksgam Valley. A district mean
+      would average terrain India does not administer, where satellite precipitation
+      and reanalysis temperature are essentially unvalidated and where the orography
+      is extreme. Either caveat it or apply a separate administered-area mask - never
+      report it silently (ADR 0006).
+  - state: LADAKH
+    name: Kargil
+    caveats: [boundary.leh_unadministered_extent]
+    reason: >-
+      Spans 75.38-77.56E and 32.86-34.75N, reaching the Line of Control in the north
+      west. Smaller than Leh's excursion but the same kind of problem, and the same
+      high-altitude unvalidated terrain.
+  - state: JAMMU & KASHMIR
+    name: Muzaffarabad
+    caveats: [boundary.leh_unadministered_extent]
+    reason: Wholly unadministered territory.
+  - state: JAMMU & KASHMIR
+    name: Mirpur
+    caveats: [boundary.leh_unadministered_extent]
+    reason: Wholly unadministered territory.
