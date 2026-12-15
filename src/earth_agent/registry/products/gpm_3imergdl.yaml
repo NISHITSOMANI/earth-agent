@@ -1,0 +1,247 @@
+# IMERG Late daily - the rainfall backbone (ADR 0005).
+#
+# Every identifier here was read from the CMR REST API, not from documentation:
+#   https://cmr.earthdata.nasa.gov/search/collections.umm_json?short_name=GPM_3IMERGDL&version=07
+# Granule counts, the newest granule and the version-token boundary were queried
+# on 2026-12-15. The grid, units and fill value were read out of a downloaded
+# granule, not from the user guide.
+
+short_name: GPM_3IMERGDL
+title: GPM IMERG Late Precipitation L3 1 day 0.1 degree x 0.1 degree V07
+provider: NASA GES DISC
+version: "07"
+doi: 10.5067/GPM/IMERGDL/DAY/07
+concept_id: C2723754859-GES_DISC
+run: late
+quality_tier: provisional
+status: active
+opt_in: false
+serves:
+  - precipitation
+cadence: daily
+time_convention: utc_day
+
+record:
+  start: 1998-01-01
+  end: null
+  ends_at_present: true
+  # 10,574 granules for the 10,574 days from 1998-01-01 to 2026-12-13 inclusive:
+  # one per day, no gaps. Re-derive before trusting; a gap would show as a mismatch.
+  granule_count: 10574
+  counted_on: 2026-12-15
+
+latency:
+  # NASA documents IMERG Late at approximately 14 hours after observation.
+  nominal_hours: 14
+  # Measured 2026-12-15: newest granule was the 2026-12-13 data day. A daily
+  # product published ~14 h after the end of a UTC day is normally one to two
+  # days behind by local reckoning, so a 2-day lag is healthy, not late.
+  measured_lag_days: 2
+  measured_on: 2026-12-15
+  # Three days of slack. Tight enough to catch a stalled run within a day,
+  # loose enough that one slow production cycle does not raise a false alarm.
+  alert_after_hours: 72
+  source: >-
+    Nominal from the GPM IMERG V07 technical documentation; measured from the newest
+    granule returned by CMR for this collection on 2026-12-15.
+
+grid:
+  resolution_lat_deg: 0.1
+  resolution_lon_deg: 0.1
+  n_lat: 1800
+  n_lon: 3600
+  # IMERG stores longitude BEFORE latitude. MERRA-2 does the opposite. Reading
+  # one as the other transposes India onto the Pacific without raising anything.
+  dim_order: [time, lon, lat]
+  crs: EPSG:4326
+  lat_name: lat
+  lon_name: lon
+  cell_centres: true
+
+variables:
+  - name: precipitation
+    long_name: Daily mean precipitation rate (combined microwave-IR) estimate
+    units: mm/day
+    display_units: mm
+    query_variable: precipitation
+    aggregation: sum
+    fill_value: -9999.9
+    valid_min: 0.0
+    # The world record 24-hour rainfall is about 1825 mm (Foc-Foc, Reunion, 1966).
+    # A 0.1 degree cell exceeding 2000 mm/day is an error, not weather.
+    valid_max: 2000.0
+    notes: >-
+      Despite the name, the stored value is not the day's total. It is
+      sum(valid half-hours) / count x 24 - the mean of the VALID half-hours scaled
+      to 24 hours. On a day with missing half-hours that silently extrapolates the
+      hours that were observed across the ones that were not. precipitation_cnt
+      records how many were valid, which is why coverage is reported on every answer.
+      The units really are mm/day, so summing daily values over a season is correct.
+  - name: precipitation_cnt
+    long_name: Count of all valid half-hourly precipitation retrievals for the day
+    units: count
+    display_units: count
+    query_variable: null
+    aggregation: sum
+    fill_value: null
+    valid_min: 0.0
+    valid_max: 48.0
+    notes: >-
+      48 is a fully observed day. Carried into the derived store as the coverage
+      measure behind every daily district value.
+  - name: randomError
+    long_name: Root-mean-square error estimate for the combined microwave-IR estimate
+    units: mm/day
+    display_units: mm/day
+    query_variable: null
+    aggregation: mean
+    fill_value: -9999.9
+    valid_min: 0.0
+    valid_max: 2000.0
+    notes: >-
+      Not ingested in v1. Recorded here so that a later uncertainty feature does
+      not have to rediscover that the product ships its own error estimate.
+
+version_tokens:
+  - token: V07B
+    first_date: 1998-01-01
+    last_date: 2026-03-02
+    note: >-
+      Verified by binary search over CMR granule ids on 2026-12-15, and by sampling
+      1998-01-01, 2012-06-22, 2019-09-17, 2023-05-01, 2025-02-20 and 2026-01-16,
+      all of which returned V07B.
+  - token: V07C
+    first_date: 2026-03-03
+    last_date: null
+    note: >-
+      First V07C granule is the 2026-03-03 data day; the 2026-03-02 granule is still
+      V07B. The switch is GPROF V08 entering the hybrid Late run. The CMR collection
+      version stays "07" across this boundary, so citing the collection version alone
+      does not identify which code produced a number.
+
+citation:
+  creators:
+    - Huffman, G.J.
+    - Stocker, E.F.
+    - Bolvin, D.T.
+    - Nelkin, E.J.
+    - Tan, J.
+  title: GPM IMERG Late Precipitation L3 1 day 0.1 degree x 0.1 degree V07
+  publisher: Goddard Earth Sciences Data and Information Services Center (GES DISC)
+  release_date: 2024-06-07
+  release_place: Greenbelt, MD
+  series_name: GPM_3IMERGDL
+  version: "07"
+  editor: Andrey Savtchenko
+  note: >-
+    Taken from CollectionCitations.Title, not EntryTitle - EntryTitle carries a
+    trailing " (GPM_3IMERGDL)" suffix that must not appear in a citation. CMR returns
+    creators abbreviated and semicolon-delimited ("Tan, J.") where NASA's own published
+    example is comma-delimited and spelled out ("Jackson Tan"); we reproduce CMR's form
+    because it is the authoritative record, and say so rather than inventing a mapping.
+
+access:
+  daac: GES_DISC
+  requires_earthdata_login: true
+  method: earthaccess-stream
+  granule_id_pattern: '3B-DAY-L\.MS\.MRG\.3IMERG\.(?P<date>\d{8})-S000000-E235959\.(?P<token>V\d{2}[A-Z])\.nc4'
+  granule_id_example: 3B-DAY-L.MS.MRG.3IMERG.20240715-S000000-E235959.V07B.nc4
+  date_format: "%Y%m%d"
+  # Measured from a real download on 2026-12-14. CMR's collection-level
+  # AverageFileSize advertises about 12 MB - a 2.7x underestimate. Do not use CMR
+  # metadata for capacity planning.
+  measured_granule_mb: 32.3
+  subset_strategy: stream-window
+  notes: >-
+    Granules are opened lazily with earthaccess.open() and read through HTTP range
+    requests, so only the bytes covering India are transferred: about 11 s per granule
+    against about 180 s to fetch the whole global file. That held 1.1 GB resident for
+    20 granules open at once, so batch size is bounded in the ingestion job.
+
+limitations:
+  - code: imerg.late.not_gauge_calibrated
+    severity: caveat
+    applies_to: ["*"]
+    summary: IMERG Late is not gauge-calibrated, so it is not the research-grade number.
+    detail: >-
+      The Late run is produced about 14 hours after observation and applies no
+      month-end gauge adjustment. District rainfall from Late is a materially
+      different number from the same district in IMERG Final, not a rounding
+      difference. This is the price of being able to answer a question about last
+      week at all, and it is stated on every answer rather than buried.
+    evidence: docs/decisions/0005-imerg-late-run-as-backbone.md
+
+  - code: imerg.late.version_token_change
+    severity: caveat
+    applies_to: ["*"]
+    summary: The processing code changed on 2026-03-03 (V07B to V07C) inside one collection version.
+    detail: >-
+      Granules up to the 2026-03-02 data day carry the filename token V07B; from
+      2026-03-03 they carry V07C, when GPROF V08 entered the hybrid Late run. The CMR
+      collection version is "07" on both sides, so a citation naming only the collection
+      version does not identify the bytes. Any series crossing 2026-03-03 spans two
+      processing versions, and the answer card names the tokens involved.
+    evidence: Verified by CMR granule query, 2026-12-15.
+
+  - code: imerg.utc_day
+    severity: caveat
+    applies_to: ["*"]
+    summary: A daily value covers a UTC day, which for India runs 05:30 IST to 05:30 IST.
+    detail: >-
+      Granules cover 00:00:00 to 23:59:59 UTC, visible in the filename as
+      S000000-E235959. India is UTC+05:30, so rainfall reported for 12 December
+      actually fell between 05:30 IST on the 12th and 05:30 IST on the 13th. For a
+      single heavy evening storm this moves the event to the following day's figure.
+      The engine does not shift the data to local time, because doing so would require
+      re-aggregating half-hourly granules; it states the convention instead.
+    evidence: docs/research/phase0-findings.md section 1.5
+
+  - code: imerg.partial_day_extrapolation
+    severity: caveat
+    applies_to: [precipitation]
+    summary: A day with missing half-hours is scaled up, not left short.
+    detail: >-
+      The daily value is the mean of the valid half-hourly retrievals multiplied by 24,
+      so a day observed for only half its half-hours reports as though the observed
+      rate continued through the gap. precipitation_cnt gives the number of valid
+      half-hours out of 48, and the derived store keeps it, so an answer resting on
+      poorly observed days can say so.
+    evidence: docs/research/phase0-findings.md section 1.4
+
+  - code: imerg.sub_grid_scale
+    severity: refuse
+    applies_to: ["*"]
+    summary: A 0.1 degree cell is roughly 11 km; a point, a farm or a village is below the grid.
+    detail: >-
+      One IMERG cell covers about 11 km x 11 km at the equator and about 11 x 9.5 km at
+      Indian latitudes. A request for rainfall at a point, a field or a village asks for
+      a number this product does not contain. The honest answer is a refusal naming the
+      resolution and offering the containing district, not an interpolated value that
+      would look precise and be invented.
+    evidence: Grid read from a downloaded granule, 2026-12-14.
+
+  - code: imerg.record_start_1998
+    severity: refuse
+    applies_to: ["*"]
+    summary: The record begins 1998-01-01; there is no earlier rainfall from this product.
+    detail: >-
+      The oldest granule is the 1998-01-01 data day. A 30-year rainfall climatology does
+      not exist in this product and must be refused rather than computed from a shorter
+      window and labelled as though it were 30 years. Note the asymmetry with
+      temperature, whose MERRA-2 record starts in 1980.
+    evidence: CMR granule query sorted ascending, 2026-12-15.
+
+  - code: imerg.polar_coverage
+    severity: note
+    applies_to: ["*"]
+    summary: Full IMERG quality is between 60N and 60S; India is comfortably inside it.
+    detail: >-
+      The grid spans 90S to 90N, but the microwave-infrared combination degrades beyond
+      60 degrees. India spans roughly 6N to 38N, so this never binds here. It is recorded
+      so that a later extension of the product beyond India does not have to rediscover it.
+    evidence: GPM IMERG V07 technical documentation.
+
+references:
+  - https://cmr.earthdata.nasa.gov/search/collections.umm_json?short_name=GPM_3IMERGDL&version=07
+  - https://disc.gsfc.nasa.gov/datasets/GPM_3IMERGDL_07/summary
+  - https://www.doi.org/10.5067/GPM/IMERGDL/DAY/07

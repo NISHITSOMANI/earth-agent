@@ -1,0 +1,273 @@
+# MERRA-2 daily statistics - the temperature source.
+#
+# Chosen over the hourly collection M2T1NXSLV because it is 1.73 MB per global
+# granule against 395 MB, 249x smaller, and because daily aggregates are the
+# correct shape for a daily district product. The whole global record is about
+# 14 GB, so no spatial subsetting infrastructure is needed at all.
+#
+# If MERRA-2 precipitation is ever wanted it is PRECTOTCORR in M2T1NXFLX, the
+# gauge-corrected one, in kg m-2 s-1 (x 86400 for mm/day). It is not in this
+# collection and it is not in M2T1NXSLV either, which carries no precipitation
+# variable of any kind.
+
+short_name: M2SDNXSLV
+title: >-
+  MERRA-2 statD_2d_slv_Nx: 2d,Daily,Aggregated Statistics,Single-Level,Assimilation,Single-Level
+  Diagnostics V5.12.4
+provider: NASA GES DISC
+version: 5.12.4
+doi: 10.5067/9SC1VNTWGWV3
+concept_id: C1276812843-GES_DISC
+run: reanalysis
+quality_tier: reanalysis
+status: active
+opt_in: false
+serves:
+  - temperature_mean
+  - temperature_max
+  - temperature_min
+cadence: daily
+time_convention: utc_day
+
+record:
+  start: 1980-01-01
+  end: null
+  ends_at_present: true
+  # 17,137 granules for the 17,137 days from 1980-01-01 to 2026-12-01 inclusive.
+  granule_count: 17137
+  counted_on: 2026-12-15
+
+latency:
+  # Measured, not documented: on 2026-12-15 the newest granule was the 2026-12-01
+  # data day, a 14-day lag, with 2026-11-30 and 2026-11-29 present behind it.
+  nominal_hours: 336
+  measured_lag_days: 14
+  measured_on: 2026-12-15
+  # Eight weeks. Deliberately far looser than the measured lag: GMAO describes
+  # MERRA-2 availability in terms of weeks after the end of a month, so if
+  # production ever returns to monthly batches the worst honest lag for the first
+  # day of a month is around 51 days. An alert at 14 days would then fire every
+  # month on healthy data, and an alert that cries wolf is not a monitor.
+  alert_after_hours: 1344
+  source: >-
+    Measured from the newest granule returned by CMR on 2026-12-15. GMAO's own
+    documented latency is expressed as weeks after month end rather than as a fixed
+    figure, so the measured value is used and the alert threshold tolerates the
+    monthly-batch case.
+
+grid:
+  resolution_lat_deg: 0.5
+  resolution_lon_deg: 0.625
+  n_lat: 361
+  n_lon: 576
+  # MERRA-2 stores latitude BEFORE longitude. IMERG does the opposite.
+  dim_order: [time, lat, lon]
+  crs: EPSG:4326
+  lat_name: lat
+  lon_name: lon
+  cell_centres: true
+
+variables:
+  - name: T2MMEAN
+    long_name: Daily mean 2-meter air temperature
+    units: K
+    display_units: degC
+    query_variable: temperature_mean
+    aggregation: mean
+    # NOT -9999.9. MERRA-2 uses 1e15, which is why a fill-value constant shared
+    # across products would be a bug waiting to happen.
+    fill_value: 1.0e+15
+    # 184 K (-89.2 degC, Vostok 1983) and 330 K (56.7 degC, Furnace Creek 1913)
+    # bracket every temperature ever recorded at the surface. The bounds below are
+    # wider still, so the verifier rejects corruption without rejecting weather.
+    valid_min: 180.0
+    valid_max: 340.0
+    notes: Converted to degrees Celsius for display by subtracting 273.15.
+  - name: T2MMAX
+    long_name: Daily maximum 2-meter air temperature
+    units: K
+    display_units: degC
+    query_variable: temperature_max
+    aggregation: max
+    fill_value: 1.0e+15
+    valid_min: 180.0
+    valid_max: 340.0
+    notes: >-
+      The maximum over a UTC day, not over a local day. For India that window straddles
+      two local afternoons' edges, so a UTC-day maximum is not the same quantity a user
+      means by "the hottest it got on Tuesday".
+  - name: T2MMIN
+    long_name: Daily minimum 2-meter air temperature
+    units: K
+    display_units: degC
+    query_variable: temperature_min
+    aggregation: min
+    fill_value: 1.0e+15
+    valid_min: 180.0
+    valid_max: 340.0
+    notes: >-
+      Worse than the maximum for the UTC-day problem: a UTC day beginning at 05:30 IST
+      contains the tail of one Indian night and most of the next, so a UTC-day minimum
+      can come from either.
+  - name: TPRECMAX
+    long_name: Daily maximum total precipitation rate
+    units: kg m-2 s-1
+    display_units: mm/day
+    query_variable: null
+    aggregation: max
+    fill_value: 1.0e+15
+    valid_min: 0.0
+    valid_max: 0.05
+    notes: >-
+      Present in the file and deliberately not used. It is a maximum rate, not a daily
+      total, and MERRA-2 precipitation is model output rather than an observational
+      retrieval. Rainfall comes from IMERG. Recorded here so nobody reaches for it by
+      accident on seeing a precipitation-shaped name.
+
+version_tokens:
+  - token: MERRA2_100
+    first_date: 1980-01-01
+    last_date: 1991-12-31
+  - token: MERRA2_200
+    first_date: 1992-01-01
+    last_date: 2000-12-31
+  - token: MERRA2_300
+    first_date: 2001-01-01
+    last_date: 2010-12-31
+  - token: MERRA2_400
+    first_date: 2011-01-01
+    last_date: 2021-05-31
+  - token: MERRA2_401
+    first_date: 2021-06-01
+    last_date: 2021-09-30
+    note: >-
+      A four-month block reprocessed under a separate stream number, sitting inside what
+      is otherwise the MERRA2_400 era. Boundaries found by binary search over CMR granule
+      ids on 2026-12-15: the 2021-05-31 granule is MERRA2_400, 2021-06-01 to 2021-09-30
+      are MERRA2_401, and 2021-10-01 is MERRA2_400 again. [unverified] GMAO's stated
+      reason for the rerun has not been confirmed against a primary source.
+  - token: MERRA2_400
+    first_date: 2021-10-01
+    last_date: null
+
+citation:
+  creators:
+    - Global Modeling and Assimilation Office (GMAO)
+  title: >-
+    MERRA-2 statD_2d_slv_Nx: 2d,Daily,Aggregated Statistics,Single-Level,Assimilation,Single-Level
+    Diagnostics V5.12.4
+  publisher: Goddard Earth Sciences Data and Information Services Center (GES DISC)
+  release_date: 2015-06-30
+  release_place: Greenbelt, MD, USA
+  series_name: M2SDNXSLV
+  version: 5.12.4
+
+access:
+  daac: GES_DISC
+  requires_earthdata_login: true
+  # Downloaded whole, not streamed. At 1.73 MB a global granule there is nothing to
+  # gain from range requests, and a local file is simpler to re-read and to cache.
+  method: earthaccess-download
+  granule_id_pattern: '(?P<token>MERRA2_\d{3})\.statD_2d_slv_Nx\.(?P<date>\d{8})\.nc4'
+  granule_id_example: MERRA2_400.statD_2d_slv_Nx.20240715.nc4
+  date_format: "%Y%m%d"
+  measured_granule_mb: 1.73
+  subset_strategy: global
+  notes: >-
+    The whole global record is about 14 GB, so it is ingested without subsetting.
+    The granule's internal "TemporalRange" attribute reads 1980-01-01 -> 2016-12-31
+    even on a 2024 file; it describes the production stream, not the file, and must
+    not be read as the granule's own coverage.
+
+limitations:
+  - code: merra2.coarse_grid_vs_district
+    severity: caveat
+    applies_to: ["*"]
+    summary: The median Indian district is about one MERRA-2 grid cell, so district temperature is barely resolved.
+    detail: >-
+      A cell is 0.625 degrees of longitude by 0.5 degrees of latitude, roughly 60 km by
+      55 km at Indian latitudes. Many districts are smaller than that, so their
+      "district mean temperature" rests on one or two cells and is really the model's
+      value for a box that happens to contain the district. Every temperature answer
+      reports how many cells actually contributed, which makes a one-cell answer
+      visible rather than merely true.
+    evidence: docs/decisions/0006-boundary-source-and-district-key.md
+
+  - code: merra2.is_reanalysis_not_observation
+    severity: caveat
+    applies_to: ["*"]
+    summary: MERRA-2 is a model reanalysis, not a thermometer reading.
+    detail: >-
+      Values come from a weather model constrained by assimilated observations. They are
+      physically consistent and continuous everywhere, which is exactly why they are
+      useful over a country with uneven station coverage, but they are not station
+      observations and should not be presented as such. Where a user wants what a
+      thermometer in that district recorded, the honest answer names IMD station data
+      as the right source and says this is not it.
+    evidence: docs/research/phase0-findings.md section 1.3
+
+  - code: merra2.utc_day_extrema
+    severity: caveat
+    applies_to: [T2MMAX, T2MMIN]
+    summary: A daily maximum or minimum is taken over a UTC day, which for India begins at 05:30 IST.
+    detail: >-
+      The UTC-day convention is a caveat for any daily value, but for extrema it changes
+      the quantity itself. A UTC day runs 05:30 IST to 05:30 IST, so a daily minimum may
+      come from the small hours at either end of that window, on two different local
+      nights. The engine does not reconstruct a local-day extremum, because that would
+      need hourly data the product does not contain; it states the convention and reports
+      the number MERRA-2 actually holds.
+    evidence: docs/research/phase0-findings.md section 1.5
+
+  - code: merra2.stream_discontinuity
+    severity: note
+    applies_to: ["*"]
+    summary: The record is produced in five streams, and a series can cross a boundary.
+    detail: >-
+      Granules carry a stream number in the filename: MERRA2_100 to 1991, _200 to 2000,
+      _300 to 2010, _400 from 2011, with a _401 block covering 2021-06-01 to 2021-09-30.
+      The CMR collection version is 5.12.4 throughout, so the stream is the only record
+      of which production run made a given day. The derived store keeps it per day.
+      [unverified] Whether values are strictly comparable across a stream boundary has
+      not been confirmed from GMAO documentation.
+    evidence: Boundaries measured by binary search over CMR granule ids, 2026-12-15.
+
+  - code: merra2.fill_value_is_not_minus_9999
+    severity: note
+    applies_to: ["*"]
+    summary: The fill value is 1e15, not the -9999.9 that IMERG uses.
+    detail: >-
+      Anything reading these granules with raw h5py must mask on 1e15. A fill constant
+      shared with the IMERG reader would leave fill cells in the data, and because 1e15
+      is enormous rather than negative, a contaminated district mean would be absurd
+      rather than merely wrong - which is the better failure, but only if somebody is
+      checking. Code reading through xarray masks on NaN, because mask_and_scale has
+      already converted them.
+    evidence: Read from a downloaded granule with h5py, 2026-12-15.
+
+  - code: merra2.record_start_1980
+    severity: refuse
+    applies_to: ["*"]
+    summary: The record begins 1980-01-01; there is no earlier temperature from this product.
+    detail: >-
+      The oldest granule is the 1980-01-01 data day. Note the asymmetry with rainfall,
+      whose IMERG record starts eighteen years later in 1998: a 30-year temperature
+      climatology is legitimate while a 30-year rainfall climatology does not exist. The
+      query schema already holds this as a per-variable record start rather than one
+      project-wide constant.
+    evidence: CMR granule query sorted ascending, 2026-12-15.
+
+  - code: merra2.sub_grid_scale
+    severity: refuse
+    applies_to: ["*"]
+    summary: A cell is roughly 60 km across; a point, a farm or a village is far below the grid.
+    detail: >-
+      Worse here than for rainfall, because the cell is about thirty times the area of an
+      IMERG cell. A request for the temperature at a point is refused with the resolution
+      named and the containing district offered.
+    evidence: Grid read from a downloaded granule, 2026-12-14.
+
+references:
+  - https://cmr.earthdata.nasa.gov/search/collections.umm_json?short_name=M2SDNXSLV&version=5.12.4
+  - https://disc.gsfc.nasa.gov/datasets/M2SDNXSLV_5.12.4/summary
+  - https://www.doi.org/10.5067/9SC1VNTWGWV3

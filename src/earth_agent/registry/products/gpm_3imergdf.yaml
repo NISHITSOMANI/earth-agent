@@ -1,0 +1,187 @@
+# IMERG Final daily - opt-in only, and it stopped producing on 2025-09-30.
+#
+# This file exists so that a user who explicitly wants the gauge-calibrated
+# record can have it for periods that end on or before 2025-09-30, and so that
+# the refusal engine can explain precisely why it cannot be used for anything
+# more recent. It serves nothing by default: `serves` is empty, and the loader
+# enforces that an opt-in product never claims a default (ADR 0005).
+
+short_name: GPM_3IMERGDF
+title: GPM IMERG Final Precipitation L3 1 day 0.1 degree x 0.1 degree V07
+provider: NASA GES DISC
+version: "07"
+doi: 10.5067/GPM/IMERGDF/DAY/07
+concept_id: C2723754864-GES_DISC
+run: final
+quality_tier: research
+status: complete
+opt_in: true
+serves: []
+cadence: daily
+time_convention: utc_day
+
+record:
+  start: 1998-01-01
+  end: 2025-09-30
+  ends_at_present: false
+  # 10,135 granules for the 10,135 days from 1998-01-01 to 2025-09-30 inclusive.
+  granule_count: 10135
+  counted_on: 2026-12-15
+
+latency:
+  # Meaningless for a collection that has stopped. The documented production
+  # latency when it was running was about 3.5 months; it is recorded as null
+  # rather than as a number that would imply data is still coming.
+  nominal_hours: null
+  # 441 days between the last data day (2025-09-30) and 2026-12-15.
+  measured_lag_days: 441
+  measured_on: 2026-12-15
+  alert_after_hours: 87600  # ten years: this collection is frozen; never alert on it
+  source: >-
+    CMR reports CollectionProgress COMPLETE with EndingDateTime 2025-09-30T23:59:59.999Z.
+    Checked 2026-12-15.
+
+grid:
+  resolution_lat_deg: 0.1
+  resolution_lon_deg: 0.1
+  n_lat: 1800
+  n_lon: 3600
+  dim_order: [time, lon, lat]
+  crs: EPSG:4326
+  lat_name: lat
+  lon_name: lon
+  cell_centres: true
+
+variables:
+  - name: precipitation
+    long_name: Daily accumulated precipitation (combined microwave-IR) estimate, gauge-calibrated
+    units: mm/day
+    display_units: mm
+    query_variable: precipitation
+    aggregation: sum
+    fill_value: -9999.9
+    valid_min: 0.0
+    valid_max: 2000.0
+    notes: >-
+      The gauge-calibrated counterpart of the Late value. Comparable to Late in units
+      and shape but NOT in value: that is the whole reason a user would opt in, and the
+      whole reason the two are never mixed inside one series.
+  - name: precipitation_cnt
+    long_name: Count of all valid half-hourly precipitation retrievals for the day
+    units: count
+    display_units: count
+    query_variable: null
+    aggregation: sum
+    fill_value: null
+    valid_min: 0.0
+    valid_max: 48.0
+
+version_tokens:
+  - token: V07B
+    first_date: 1998-01-01
+    last_date: 2025-09-30
+    note: >-
+      The whole Final record is V07B: the oldest granule (1998-01-01) and the newest
+      (2025-09-30) both carry it. Unlike Late, no token change occurs, because the
+      collection stopped before GPROF V08 entered production.
+
+citation:
+  creators:
+    - Huffman, G.J.
+    - Stocker, E.F.
+    - Bolvin, D.T.
+    - Nelkin, E.J.
+    - Tan, J.
+  title: GPM IMERG Final Precipitation L3 1 day 0.1 degree x 0.1 degree V07
+  publisher: Goddard Earth Sciences Data and Information Services Center (GES DISC)
+  release_date: 2023-07-12
+  release_place: Greenbelt, MD
+  series_name: GPM_3IMERGDF
+  version: "07"
+  editor: Andrey Savtchenko
+
+access:
+  daac: GES_DISC
+  requires_earthdata_login: true
+  method: earthaccess-stream
+  granule_id_pattern: '3B-DAY\.MS\.MRG\.3IMERG\.(?P<date>\d{8})-S000000-E235959\.(?P<token>V\d{2}[A-Z])\.nc4'
+  # Note the filename differs from Late: "3B-DAY" with no "-L" infix. A pattern
+  # written for one run silently matches nothing in the other.
+  granule_id_example: 3B-DAY.MS.MRG.3IMERG.20250930-S000000-E235959.V07B.nc4
+  date_format: "%Y%m%d"
+  measured_granule_mb: 31.0
+  subset_strategy: stream-window
+  notes: >-
+    Sizes from CMR granule metadata on 2026-12-15 (about 31 MB), consistent with the
+    32.3 MB measured for a Late granule. Not independently downloaded.
+
+limitations:
+  - code: imerg.final.record_ended
+    severity: refuse
+    applies_to: ["*"]
+    summary: IMERG Final stopped on 2025-09-30 and cannot answer anything more recent.
+    detail: >-
+      CMR marks GPM_3IMERGDF as COMPLETE with a last data day of 2025-09-30 - 441 days
+      before 2026-12-15 and growing. NASA stopped the V07 Final record deliberately
+      when its parent products moved to V08, saying that extending it would introduce
+      discontinuities. V08 Final was projected for autumn 2026 and had still not
+      appeared in CMR when this was checked. Any request for Final data after
+      2025-09-30 is refused and offered IMERG Late instead.
+    evidence: docs/decisions/0005-imerg-late-run-as-backbone.md
+
+  - code: imerg.final.never_mixed_with_late
+    severity: refuse
+    applies_to: ["*"]
+    summary: A single series never mixes Final and Late, even where both exist.
+    detail: >-
+      The obvious repair for the 2025-09-30 cliff - Final before it, Late after - was
+      rejected. Every multi-year question this product exists to answer (droughts,
+      monsoon comparisons, decadal trends) crosses that date, so a date-triggered
+      switch would put a processing discontinuity inside one chart line where no user
+      could see it. A query that opts into Final and asks for a period extending past
+      2025-09-30 is refused, not silently truncated and not silently topped up.
+    evidence: docs/decisions/0005-imerg-late-run-as-backbone.md
+
+  - code: imerg.final.opt_in_only
+    severity: note
+    applies_to: ["*"]
+    summary: Final is never selected automatically; a user must ask for it.
+    detail: >-
+      Choosing the gauge-calibrated run is a user action with a visible consequence:
+      the answer stops at 2025-09-30. Defaulting to it would make the product appear
+      to have no recent data at all.
+    evidence: docs/decisions/0005-imerg-late-run-as-backbone.md
+
+  - code: imerg.final.utc_day
+    severity: caveat
+    applies_to: ["*"]
+    summary: A daily value covers a UTC day, which for India runs 05:30 IST to 05:30 IST.
+    detail: >-
+      Identical in kind to the Late run's UTC-day convention. Granules cover 00:00:00
+      to 23:59:59 UTC, so an Indian user reading "12 December" is reading 05:30 IST on
+      the 12th to 05:30 IST on the 13th.
+    evidence: docs/research/phase0-findings.md section 1.5
+
+  - code: imerg.final.sub_grid_scale
+    severity: refuse
+    applies_to: ["*"]
+    summary: A 0.1 degree cell is roughly 11 km; a point, a farm or a village is below the grid.
+    detail: >-
+      Same grid as the Late run, same consequence: a point request asks for a number
+      the product does not contain, and is refused with the containing district offered
+      instead.
+    evidence: Grid read from granule metadata.
+
+  - code: imerg.final.record_start_1998
+    severity: refuse
+    applies_to: ["*"]
+    summary: The record begins 1998-01-01; there is no earlier rainfall from this product.
+    detail: >-
+      The oldest granule is the 1998-01-01 data day, the same start as the Late run.
+      A rainfall climatology longer than the record must be refused.
+    evidence: CMR granule query sorted ascending, 2026-12-15.
+
+references:
+  - https://cmr.earthdata.nasa.gov/search/collections.umm_json?short_name=GPM_3IMERGDF&version=07
+  - https://disc.gsfc.nasa.gov/datasets/GPM_3IMERGDF_07/summary
+  - https://www.doi.org/10.5067/GPM/IMERGDF/DAY/07
