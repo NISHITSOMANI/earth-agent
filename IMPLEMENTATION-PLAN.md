@@ -93,12 +93,12 @@ At launch the product must satisfy **all** of these:
 | P0 | Foundations & feasibility spikes | 1–2.5 | 9.5 | M0 | G0: ground truth, measured data volume and model bake-off done |
 | P1 | Data layer | 3–7 | 29 | M1 | G1: derived store matches Giovanni spot checks |
 | P2 | Analysis engine | 8–12 | 17.5 | M2 | G2: golden tests pass; notebook reproduces numbers |
-| P3 | Agent layer | 12–16 | 19 | M3 | G3: end-to-end CLI passes the 20 gold questions |
+| P3 | Agent layer | 12–16 | 20 | M3 | G3: gold questions pass; ambiguous input clarifies, never guesses |
 | P4 | API & web app | 16–21 | 28 | M4 | G4: usable app, quotas and refusals work |
 | P5 | Benchmark & hardening | 21–23 | 11.5 | M5 | G5: benchmark and security gates |
 | P6 | Private beta | 23–25 | 9.5 | M6 | G6: beta feedback resolved |
 | P7 | Public launch | 26 | 4 | M7 | G7: v1.0 launched |
-| | **Total** | **26** | **128.0** | | |
+| | **Total** | **26** | **129.5** | | |
 
 > **Updated 2026-12-14** after Phase 0 research. See [`docs/research/phase0-findings.md`](docs/research/phase0-findings.md)
 > for the evidence and [`docs/decisions/`](docs/decisions/) for ADRs 0004–0009. Five findings changed this plan:
@@ -106,7 +106,7 @@ At launch the product must satisfy **all** of these:
 > release; the boundary polygons, not the NASA data, govern licensing; the best-scoring local model is
 > non-commercial; and Vercel's free tier forbids commercial use.
 
-**Capacity:** 26 weeks × 5 days = 130 days. Planned work is 128.0 days, so **buffer is 2 days**. §8 lists what to cut, in order, if you fall behind. If the weekly dashboard shows more than 10% slippage by the end of P2, either cut scope or move the launch date. Don't compress testing.
+**Capacity:** 26 weeks × 5 days = 130 days. Planned work is 129.5 days, so **buffer is 0.5 days**. §8 lists what to cut, in order, if you fall behind. If the weekly dashboard shows more than 10% slippage by the end of P2, either cut scope or move the launch date. Don't compress testing.
 
 ---
 
@@ -193,16 +193,17 @@ Task line format (used by the issue script):
 
 **Purpose:** natural language in, safe structured query out, honest refusals, answers that only contain computed numbers.
 
-- [ ] **P3-01** | agent | LLM adapter interface (local runtime by default; swappable) | 1.5d | P0-07 | Planner runs against the local model through the adapter; a fake adapter exists for tests
-- [ ] **P3-02** | agent | Planner: prompt plus constrained JSON output into the query spec, with validation and repair loop | 3d | P3-01, P2-01 | ≥ 90% valid specs on the 30-question set from P0-07
+- [ ] **P3-01** | agent | Finish the LLM adapter: fake adapter for tests, timeout and retry policy | 0.5d | P0-07 | `planner.py` already exists from P0-07; this adds the test double and failure handling
+- [ ] **P3-02** | agent | Shrink the planner schema to phrases and derive dates/baseline/operation in code | 2d | P3-01, P2-01 | All 18 field errors measured in P0-07 were derivable transformations; deriving them removes that whole class
 - [ ] **P3-03** | agent | Deterministic parser over the FULL ~780-district gazetteer — this is the production planner (ADR 0008) | 3d | P2-01, P2-02 | Emits every field including `baseline`; coverage measured on a held-out set; works with no model running at all
 - [ ] **P3-04** | agent | Refusal engine v1: out-of-scope variable, sub-grid scale, unsupported region, future date, terrain flag, latency tier | 3d | P1-01 | Each rule has tests and returns a reason plus a suggested alternative
 - [ ] **P3-05** | agent | Answer composer: prose from computed results (templates first, LLM paraphrase optional) | 3d | P2-08, P3-04 | Composer output includes chart data, map data and provenance block
 - [ ] **P3-06** | agent | Number guard: any number in prose that is not in the computed results fails the answer | 1.5d | P3-05 | Tests inject invented numbers and all are rejected
 - [ ] **P3-07** | agent | End-to-end CLI and evaluation harness over the gold questions | 2d | P3-02, P3-05, P0-08 | One command runs all gold questions and prints accuracy and refusal metrics
 - [ ] **P3-08** | agent | Latency profiling and optimization on your CPU | 2d | P3-07 | Median < 60 s and p95 < 90 s on the gold set; hot spots documented
+- [ ] **P3-09** | agent | LangGraph orchestration: clarification interrupt, verify-repair cycle, checkpointed state | 3d | P3-05, P3-06 | Ambiguous district (5 names are duplicated across states) interrupts and resumes with state intact; failed verification routes to repair or refusal; checkpoints serve as the audit trail (ADR 0010)
 
-**Exit gate G3:** ≥ 90% numeric accuracy and ≥ 90% correct refusals on the 20 gold questions; number guard has zero known bypasses; decision made on where the planner runs in production (§9, D-LLM-PROD).
+**Exit gate G3:** ≥ 90% numeric accuracy and ≥ 90% correct refusals on the 20 gold questions; number guard has zero known bypasses; an ambiguous district clarifies rather than guesses; **no module outside `earth_agent.agent` imports LangGraph**, so the numeric path stays framework-free (ADR 0010).
 
 ### Phase 4 — API and web app (weeks 16–21)
 
@@ -333,12 +334,12 @@ Record every decision in `docs/decisions/` with date and reason.
 | P0 | 9.5 | 9.5 | 9 / 11 | ⚠ G0 | Model gate FAILED at 50% (ADR 0007) → deterministic parser. Data volume passed. Open: P0-02 (board needs `project` scope), P0-05 (running) |
 | P1 | 29 | | 0 / 13 | ☐ G1 | +P1-12 (credential-free alternative), +P1-13 (boundary currency) |
 | P2 | 17.5 | | 0 / 8 | ☐ G2 | P2-05 threshold ops cut: a district is ~1 MERRA-2 cell |
-| P3 | 19 | | 0 / 8 | ☐ G3 | P3-03 is now the production planner, not a fast path |
+| P3 | 20 | | 0 / 9 | ☐ G3 | +P3-09 LangGraph orchestration (ADR 0010). P3-01/02 cut: already built in P0 |
 | P4 | 28 | | 0 / 13 | ☐ G4 | |
 | P5 | 11.5 | | 0 / 6 | ☐ G5 | |
 | P6 | 9.5 | | 0 / 5 | ☐ G6 | |
-| P7 | 4 | | 0 / 4 | ☐ G7 | |
-| **Total** | **128.5** | | **9 / 69** | | 1.5 days of buffer against 130 available |
+| P7 | 4.5 | | 0 / 5 | ☐ G7 | |
+| **Total** | **129.5** | | **11 / 70** | | **0.5 days of buffer.** Anything added now must displace something |
 
 ---
 
@@ -359,10 +360,20 @@ Record every decision in `docs/decisions/` with date and reason.
 
 ## 13. After v1.0 (v1.5 candidates, in rough priority order)
 
-1. HLS/MODIS vegetation with cloud-cover refusal rules
-2. MCP endpoint so other agents can call the verified tools
-3. Batch API and the first insurer or agri-lender pilot
-4. Paid tiers (Pro, Team) and billing
-5. Two-source IMERG vs MERRA-2 rainfall comparison
-6. Hindi and regional languages
-7. Sandboxed code execution, only if a clear need appears and a safe host is available
+1. **RAG over NASA's technical documentation (v1.1 — the first thing after launch).**
+   Index the IMERG ATBD, MERRA-2 file specifications, DAAC READMEs and known-issues pages, so a caveat
+   or refusal cites the source that supports it instead of asserting it. Today the agent says "IMERG is
+   unreliable over complex terrain"; with this it names the ATBD section that says so. Citation-grade
+   numbers and citation-grade *explanations*. Embeddings are computed offline and a small index shipped,
+   matching how district statistics are handled — no embedding model runs at request time
+   ([ADR 0010](docs/decisions/0010-langgraph-orchestration-and-deferred-rag.md)).
+   **Estimated 5–8 days, unverified** — NASA ATBDs are large technical PDFs and acquisition plus chunking
+   may run longer. Scope it before committing to a date.
+2. HLS/MODIS vegetation with cloud-cover refusal rules
+3. Semantic product routing once the registry outgrows a lookup table (needs 1)
+4. MCP endpoint so other agents can call the verified tools
+5. Batch API and the first insurer or agri-lender pilot
+6. Paid tiers (Pro, Team) and billing
+7. Two-source IMERG vs MERRA-2 rainfall comparison
+8. Hindi and regional languages
+9. Sandboxed code execution, only if a clear need appears and a safe host is available

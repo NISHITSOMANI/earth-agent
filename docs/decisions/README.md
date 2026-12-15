@@ -22,6 +22,7 @@ failing.
 | [0007](0007-planner-model-and-decoding.md) | `qwen3.5:2b` under Apache 2.0, native schema decoding | **Measured; model gate failed** | 11/22 (50%) exact match, 28.5 s median. Below G0's ≥80% bar and half the latency budget. The licence finding stands: the better-scoring alternative is non-commercial. |
 | [0008](0008-hosting-and-commercial-posture.md) | Non-commercial v1 on free tiers; deterministic parser in production | Accepted | Independently confirmed by 0007: no free tier can host a model, and the model is not good enough anyway. |
 | [0009](0009-project-naming.md) | `earth-agent` as the working name | Accepted | Every distinctive candidate was contested. Real brand clearance deferred to P7-05, with an attorney. |
+| [0010](0010-langgraph-orchestration-and-deferred-rag.md) | LangGraph in Phase 3; RAG deferred to v1.1 | Accepted | Adopted where each earns its place, and bounded: **no number may pass through a model, chain, graph node or retrieval**. |
 
 ## The two that changed the product
 
@@ -34,6 +35,19 @@ crosses that boundary and would silently mix runs inside one chart series.
 fields the earlier bake-off had forgotten to grade: `operation` and `baseline`, 9 of 18 field errors
 between them. Both are mechanical rules a parser applies correctly every time.
 
+## The boundary that governs the architecture
+
+[ADR 0010](0010-langgraph-orchestration-and-deferred-rag.md) states the rule every later decision has to
+respect:
+
+> **No number reaching a user may pass through a language model, a chain, a graph node, or a retrieval.**
+
+Frameworks sit *around* the numeric core, never inside it. LangGraph orchestrates clarification and
+repair cycles; RAG will ground explanatory prose in NASA's own documentation. Neither touches a
+computed value. The measurement behind that rule is in
+[ADR 0007](0007-planner-model-and-decoding.md): the planner model scored 50%, failing almost entirely
+on arithmetic and keyword matching.
+
 ## What is still open
 
 | Question | Where | Needed by |
@@ -43,6 +57,7 @@ between them. Both are mechanical rules a parser applies correctly every time.
 | Whether to drop the Earthdata dependency for a credential-free source (CHIRPS, IMD) | 0004 | P1-12 |
 | Vercel Python cold-start time, undocumented anywhere | 0008 | P4-12 |
 | Final consumer brand, cleared properly | 0009 | P7-05 |
+| RAG scope: how large the NASA documentation corpus really is, and whether 5–8 days is realistic | 0010 | before v1.1 |
 
 ## Writing one
 

@@ -35,6 +35,19 @@ substitutes a different dataset returns a confident wrong answer, which is worse
 3. **If the data cannot answer the question, say so.** Never substitute a dataset silently. Explain the
    refusal and suggest a question the data *can* answer.
 
+## Architecture, in one rule
+
+> **No number reaching a user passes through a language model, a chain, a graph node, or a retrieval.**
+
+The model's only job is turning a question into a validated structured query. Tested functions compute
+every value. This is not caution for its own sake — the planner model was benchmarked at **50% accuracy**
+on a constrained translation task, failing almost entirely on date arithmetic and keyword matching
+([ADR 0007](docs/decisions/0007-planner-model-and-decoding.md)). So arithmetic was taken away from it.
+
+Frameworks sit around that core, never inside it: **LangGraph** orchestrates the clarification and
+verify-repair cycles, and **RAG** over NASA's own technical documentation will ground scientific caveats
+in a citable source from v1.1 ([ADR 0010](docs/decisions/0010-langgraph-orchestration-and-deferred-rag.md)).
+
 ## Documents
 
 | Document | What it is |
