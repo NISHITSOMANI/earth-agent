@@ -340,6 +340,30 @@ def _month_is_complete(path: Path, expected: list[dt.date], ledger: dict[str, Da
     return all(day.isoformat() in ledger for day in expected)
 
 
+def _with_retry(func, *args, attempts: int = 4, **kwargs):
+    """Retry a CMR/Earthdata call through transient upstream failures.
+
+    One of these crashed a 29-year backfill partway through on a genuine but
+    transient NASA-side 502 ("Cannot get group info ... in URS"): CMR's own
+    infrastructure had a brief outage, unrelated to anything this project
+    controls. The backfill's month-at-a-time resume meant no progress was
+    lost, but a run should not need a human to notice a crash and restart it
+    by hand for a problem that clears itself in seconds. Exponential backoff,
+    four attempts, capped at a few tens of seconds total - enough to ride out
+    a blip, not enough to make this ingestion look alive to a monitor while it
+    is actually stuck retrying a real outage forever.
+    """
+    import tenacity
+
+    retrying = tenacity.Retrying(
+        stop=tenacity.stop_after_attempt(attempts),
+        wait=tenacity.wait_exponential(multiplier=2, min=2, max=30),
+        retry=tenacity.retry_if_exception_type((RuntimeError, OSError, TimeoutError)),
+        reraise=True,
+    )
+    return retrying(func, *args, **kwargs)
+
+
 def ingest_months(
     reader: GranuleReader,
     start: dt.date,
@@ -403,7 +427,8 @@ def ingest_months(
                 on_progress(year, month, len(held), len(expected), "cached")
             continue
 
-        granules = earthaccess.search_data(
+        granules = _with_retry(
+            earthaccess.search_data,
             short_name=product.short_name,
             version=product.version,
             temporal=(min(wanted).isoformat(), max(wanted).isoformat()),
@@ -432,7 +457,7 @@ def ingest_months(
 
         for offset in range(0, len(plan), batch):
             chunk = plan[offset : offset + batch]
-            handles = earthaccess.open([item.granule for item in chunk])
+            handles = _with_retry(earthaccess.open, [item.granule for item in chunk])
             try:
                 with ThreadPoolExecutor(max_workers=concurrency) as pool:
                     frames_read = list(pool.map(read_window, handles))

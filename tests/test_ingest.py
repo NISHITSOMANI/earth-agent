@@ -341,3 +341,50 @@ def test_merra2_has_no_observation_count_variable():
     from earth_agent.data.merra2 import Merra2Reader
 
     assert Merra2Reader().count_variable is None
+
+
+# --- retrying through a transient upstream failure ---------------------------
+
+
+def test_retry_succeeds_after_a_transient_failure():
+    """The 29-year backfill crashed partway through on a real but transient
+    NASA-side 502 ("Cannot get group info ... in URS"). Resumability meant no
+    progress was lost, but a run should not need a human to restart it by hand
+    for a problem that clears itself in seconds."""
+    from earth_agent.data.ingest import _with_retry
+
+    calls = {"count": 0}
+
+    def flaky():
+        calls["count"] += 1
+        if calls["count"] < 3:
+            raise RuntimeError('{"errors":["Cannot get group info ... 502."]}')
+        return "ok"
+
+    assert _with_retry(flaky, attempts=4) == "ok"
+    assert calls["count"] == 3
+
+
+def test_retry_gives_up_after_the_attempt_limit():
+    """An outage that does not clear must still surface as a failure, not hang
+    forever retrying something that will never succeed."""
+    from earth_agent.data.ingest import _with_retry
+
+    def always_fails():
+        raise RuntimeError("permanent outage")
+
+    with pytest.raises(RuntimeError, match="permanent outage"):
+        _with_retry(always_fails, attempts=3)
+
+
+def test_retry_does_not_catch_a_programming_error():
+    """A KeyError or a TypeError is a bug in our own code, not a transient
+    network problem, and retrying it would just hide the bug for three
+    attempts before failing anyway."""
+    from earth_agent.data.ingest import _with_retry
+
+    def broken():
+        raise KeyError("not a network problem")
+
+    with pytest.raises(KeyError):
+        _with_retry(broken, attempts=4)
