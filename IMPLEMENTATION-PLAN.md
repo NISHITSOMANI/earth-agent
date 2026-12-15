@@ -159,7 +159,7 @@ Task line format (used by the issue script):
 **Purpose:** build the pre-computed, versioned district store that the whole product depends on.
 
 - [x] **P1-01** | data | Product registry: schema and YAML for each product (variables, units, version, DOI, resolution, latency, quality tier, limitations) | 2d | P0-09 | Registry validates against its schema; resolver can read latency and limitations
-- [ ] **P1-02** | data | Ingest IMERG **Late** (GPM_3IMERGDL) 1998–present for the India bbox via Harmony/HOSS, one async job per year | 3d | P0-06, P1-01 | Resumable, self-throttled (~6 connections); granule-level version token (V07B/V07C) stored per day; row counts and coverage reported
+- [x] **P1-02** | data | Ingest IMERG **Late** (GPM_3IMERGDL) 1998–present for the India bbox via Harmony/HOSS, one async job per year | 3d | P0-06, P1-01 | Resumable, self-throttled (~6 connections); granule-level version token (V07B/V07C) stored per day; row counts and coverage reported
 - [ ] **P1-03** | data | Optional IMERG **Final** backfill (GPM_3IMERGDF, 1998 to 2025-09-30) as the opt-in research-grade series | 2d | P1-02 | Final stored as a separate series, never merged into Late; opt-in path tested end to end
 - [x] **P1-04** | data | Load district boundaries: surrogate key, geometry hash, name aliases, Leh caveat flag | 3d | P0-10 | Loads without a unique-constraint failure (dist_lgd is NOT unique); lookup tests pass for 30 names; districts changed since the file's vintage are flagged unanswerable
 - [ ] **P1-05** | data | Zonal-statistics pipeline (area-weighted) per district per day for precipitation | 3d | P1-02, P1-04 | Output matches an independent calculation for 5 districts within tolerance

@@ -165,16 +165,19 @@ citation:
 access:
   daac: GES_DISC
   requires_earthdata_login: true
-  # Downloaded whole, not streamed. At 1.73 MB a global granule there is nothing to
-  # gain from range requests, and a local file is simpler to re-read and to cache.
-  method: earthaccess-download
+  method: earthaccess-stream
   granule_id_pattern: '(?P<token>MERRA2_\d{3})\.statD_2d_slv_Nx\.(?P<date>\d{8})\.nc4'
   granule_id_example: MERRA2_400.statD_2d_slv_Nx.20240715.nc4
   date_format: "%Y%m%d"
   measured_granule_mb: 1.73
-  subset_strategy: global
+  subset_strategy: stream-window
   notes: >-
-    The whole global record is about 14 GB, so it is ingested without subsetting.
+    "No subsetting" in the Phase 0 research meant no server-side subsetting SERVICE
+    is needed - the whole global record is only about 14 GB, so Harmony is not on
+    this product's path at all. The India window is still taken client-side, because
+    3,120 of 207,936 cells is a 98.5% saving for nothing. At 1.73 MB a granule the
+    range requests fetch most of the file anyway, so this shares IMERG's streaming
+    code path rather than having a download path of its own that could diverge.
     The granule's internal "TemporalRange" attribute reads 1980-01-01 -> 2016-12-31
     even on a 2024 file; it describes the production stream, not the file, and must
     not be read as the granule's own coverage.
