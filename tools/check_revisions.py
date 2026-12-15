@@ -136,9 +136,9 @@ def main() -> int:
         f"  checking the {len(recent)} most recently ingested day(s): {recent[0]} to {recent[-1]}"
     )
 
-    import earthaccess
+    from earth_agent.data.ingest import login_with_retry
 
-    earthaccess.login(strategy="netrc", persist=False)
+    login_with_retry(strategy="netrc", persist=False)
     upstream_tokens = query_upstream_tokens(product, recent)
     upstream_version = query_upstream_collection_version(product)
 

@@ -72,9 +72,9 @@ def update_one(short_name: str, variable: str, module_name: str, class_name: str
         f"  re-checking from {window_start} (last {RECHECK_WINDOW_DAYS} days, for late corrections)"
     )
 
-    import earthaccess
+    from earth_agent.data.ingest import login_with_retry
 
-    earthaccess.login(strategy="netrc", persist=False)
+    login_with_retry(strategy="netrc", persist=False)
     written = ingest_months(reader, window_start, today, today=today)
     print(f"  ingested {len(written)} day(s) this run")
 

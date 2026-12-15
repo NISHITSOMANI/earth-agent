@@ -150,9 +150,9 @@ def main() -> int:
     print(f"  output         {product_root(args.product)}")
     print("  UTC days: a value dated D covers 05:30 IST on D to 05:30 IST on D+1.\n")
 
-    import earthaccess
+    from earth_agent.data.ingest import login_with_retry
 
-    earthaccess.login(strategy="netrc", persist=False)
+    login_with_retry(strategy="netrc", persist=False)
     reader = build_reader(args.product)
 
     started = time.time()

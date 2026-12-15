@@ -59,6 +59,7 @@ __all__ = [
     "WindowGrid",
     "india_bbox",
     "ingest_months",
+    "login_with_retry",
     "month_path",
     "months_between",
     "product_root",
@@ -362,6 +363,19 @@ def _with_retry(func, *args, attempts: int = 4, **kwargs):
         reraise=True,
     )
     return retrying(func, *args, **kwargs)
+
+
+def login_with_retry(**kwargs):
+    """``earthaccess.login`` through the same retry as every other CMR call.
+
+    Login crashed a backfill on a URS connect timeout - a different failure
+    mode from the search/open calls _with_retry already guarded, caught here
+    for the same reason: a scheduled job should ride out a few minutes of URS
+    being slow, not need a human to notice and restart it.
+    """
+    import earthaccess
+
+    return _with_retry(earthaccess.login, **kwargs)
 
 
 def ingest_months(
