@@ -169,7 +169,7 @@ Task line format (used by the issue script):
 - [x] **P1-09** | data | Scheduled incremental update job with freshness metadata and alerts | 2d | P1-03, P1-06 | Job appends new days, updates "latest available date", and alerts when data lags its expected latency
 - [x] **P1-10** | data | Re-version and run-upgrade detection: flag changed CMR versions; re-run stored provisional answers when Final arrives | 2d | P1-09 | Simulated upgrade flags a revised value and marks the old answer as revised
 - [ ] **P1-11** | data | Validation suite vs Giovanni spot checks for rainfall and temperature | 2d | P1-05, P1-08 | 10 spot checks within a documented tolerance, report committed
-- [ ] **P1-12** | data | Evaluate a credential-free alternative (CHIRPS, IMD gridded) against IMERG Late over Indian districts | 1.5d | P1-05 | Agreement statistics for 10 districts; recommendation on whether to keep the Earthdata dependency or drop it
+- [x] **P1-12** | data | Evaluate a credential-free alternative (CHIRPS, IMD gridded) against IMERG Late over Indian districts | 1.5d | P1-05 | Agreement statistics for 10 districts; recommendation on whether to keep the Earthdata dependency or drop it
 - [x] **P1-13** | data | Boundary currency: source geometry for post-2023 district changes and cross-check against Survey of India | 2.5d | P1-04 | Ladakh's 5 new and Rajasthan's 9 abolished districts resolved or explicitly refused; SoI conformance check run; licence chain documented
 
 **Exit gate G1:** store covers the agreed history; spot checks pass; incremental update works for at least 3 consecutive runs; store size fits free storage limits.
