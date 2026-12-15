@@ -429,3 +429,97 @@ def test_the_store_reproduces_the_ground_truth_day_by_day(connection):
         # An absolute floor as well as a relative one: many monsoon days are
         # near zero, where a relative tolerance is meaningless.
         assert value == pytest.approx(expected, rel=1e-4, abs=1e-4), day
+
+
+# --- P1-08: MERRA-2 temperature, built through the same store ---------------
+#
+# The acceptance criterion is "daily per-district values with contributing grid-
+# cell count recorded". That count is the honesty feature ADR 0006 asked for:
+# the median Indian district is about one MERRA-2 cell, so district temperature
+# is barely resolved, and an answer resting on one cell must be able to say so.
+
+
+def merra2_store_is_built() -> bool:
+    return (
+        bool(list((store_root() / "M2SDNXSLV").rglob("*.parquet")))
+        if (store_root() / "M2SDNXSLV").exists()
+        else False
+    )
+
+
+merra2_built = pytest.mark.skipif(
+    not merra2_store_is_built(),
+    reason="needs a built MERRA-2 store; run tools/build_store.py --product M2SDNXSLV",
+)
+
+
+@merra2_built
+def test_all_three_temperature_variables_are_built_separately():
+    """Mean, max and min are different quantities with different caveats (the
+    UTC-day extrema caveat applies to max/min but not mean) and must not share
+    one store file."""
+    for variable in ("T2MMEAN", "T2MMAX", "T2MMIN"):
+        path = next(iter(sorted((store_root() / "M2SDNXSLV" / variable).glob("*.parquet"))))
+        metadata = read_metadata(path)
+        assert metadata["short_name"] == "M2SDNXSLV"
+        assert metadata["units"] == "K"
+
+
+@merra2_built
+def test_extrema_caveat_applies_to_max_and_min_but_not_mean():
+    for variable, expect_extrema_caveat in (
+        ("T2MMEAN", False),
+        ("T2MMAX", True),
+        ("T2MMIN", True),
+    ):
+        path = next(iter(sorted((store_root() / "M2SDNXSLV" / variable).glob("*.parquet"))))
+        codes = set(read_metadata(path)["limitation_codes"])
+        assert ("merra2.utc_day_extrema" in codes) is expect_extrema_caveat, variable
+
+
+@merra2_built
+def test_contributing_grid_cell_count_is_recorded():
+    """The acceptance criterion, verbatim."""
+    connection = open_store("M2SDNXSLV", "T2MMEAN")
+    row = connection.execute("SELECT n_cells, n_contributing FROM observations LIMIT 1").fetchone()
+    assert row[0] is not None and row[1] is not None
+    assert row[1] <= row[0]
+
+
+@merra2_built
+def test_some_districts_rest_on_exactly_one_merra2_cell():
+    """ADR 0006: the median Indian district is roughly one MERRA-2 cell. If this
+    count ever reaches zero, something about the grid or the weights changed in
+    a way the coverage reporting would otherwise hide."""
+    connection = open_store("M2SDNXSLV", "T2MMEAN")
+    one_cell = connection.execute(
+        "SELECT count(DISTINCT district_id) FROM observations WHERE n_cells = 1"
+    ).fetchone()[0]
+    assert one_cell > 0
+
+
+@merra2_built
+def test_merra2_values_are_still_kelvin_in_the_store():
+    """Conversion to Celsius is an engine/display concern (P2), not an ingestion
+    one: converting during storage would put a unit change where it could be
+    silently applied twice."""
+    connection = open_store("M2SDNXSLV", "T2MMEAN")
+    row = connection.execute("SELECT min(value), max(value) FROM observations").fetchone()
+    # 180-340 K is the registry's declared physical bound; anything in Celsius
+    # range would be two orders of magnitude off and caught here immediately.
+    assert 180.0 < row[0] < 340.0
+    assert 180.0 < row[1] < 340.0
+
+
+@merra2_built
+def test_merra2_granule_ids_trace_to_a_stream_not_just_a_collection_version():
+    """MERRA2_400/_401 etc. The CMR collection version (5.12.4) does not change
+    across a stream boundary, so the stream is the only record of which
+    production run made a given day."""
+    connection = open_store("M2SDNXSLV", "T2MMEAN")
+    tokens = {
+        row[0]
+        for row in connection.execute("SELECT DISTINCT version_token FROM observations").fetchall()
+    }
+    assert tokens
+    assert all(token.startswith("MERRA2_") for token in tokens)
