@@ -198,3 +198,18 @@ def test_imd_district_series_returns_series_and_weights_for_the_period():
     assert set(series["test/square"]) == {"2023-06-01", "2023-06-02"}
     assert series["test/square"]["2023-06-01"] == pytest.approx(4.0)
     assert weights.cells_for("test/square") == 4
+
+
+# --- a hung granule read cannot hang this script either -----------------------
+
+
+def test_imerg_streaming_reuses_the_bounded_batch_reader():
+    """An earlier run of this exact script hung indefinitely on one stuck HTTP
+    read: the hand-written loop predated READ_TIMEOUT_SECONDS. It must use the
+    same bounded reader the production ingestion path uses, not a second,
+    unbounded copy of the same logic."""
+    import inspect
+
+    source = inspect.getsource(module.imerg_district_series)
+    assert "_read_batch" in source
+    assert "READ_TIMEOUT_SECONDS" in source

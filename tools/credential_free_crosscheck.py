@@ -108,7 +108,7 @@ def imerg_district_series(districts, geometries):
     import earthaccess
     import xarray as xr
 
-    from earth_agent.data.ingest import login_with_retry
+    from earth_agent.data.ingest import READ_TIMEOUT_SECONDS, _read_batch, login_with_retry
     from earth_agent.data.zonal import build_weights, zonal_mean
 
     login_with_retry(strategy="netrc", persist=False)
@@ -135,12 +135,34 @@ def imerg_district_series(districts, geometries):
     # past 1 GB and was still climbing when it was killed. Each handle is
     # closed as soon as its granule is read, so memory stays bounded by the
     # batch size rather than by the length of the whole period.
+    def read_one(handle):
+        dataset = xr.open_dataset(handle, engine="h5netcdf", decode_timedelta=False)
+        try:
+            grid = (
+                dataset["precipitation"]
+                .isel(time=0)
+                .sel(lat=slice(south, north), lon=slice(west, east))
+                .transpose("lat", "lon")
+            )
+            return grid["lat"].values, grid["lon"].values, grid.values.copy()
+        finally:
+            dataset.close()
+
     BATCH = 12
     for batch_start in range(0, len(granules), BATCH):
         batch = granules[batch_start : batch_start + BATCH]
         handles = earthaccess.open(batch)
         try:
-            for granule, handle in zip(batch, handles, strict=False):
+            # Bounded, like the production ingestion path: an earlier run of
+            # this script hung indefinitely on a single stuck HTTP read, with
+            # nothing timing out, because this hand-written loop predated
+            # READ_TIMEOUT_SECONDS. Reusing _read_batch means a future fix to
+            # that bound covers this script too, instead of two places to
+            # remember to fix.
+            frames = _read_batch(read_one, handles, concurrency=6, timeout=READ_TIMEOUT_SECONDS)
+            for granule, frame in zip(batch, frames, strict=False):
+                if frame is None:
+                    continue
                 import re
 
                 name = granule.data_links()[0].rsplit("/", 1)[-1] if granule.data_links() else ""
@@ -151,19 +173,7 @@ def imerg_district_series(districts, geometries):
                 if not (PERIOD_START <= day <= PERIOD_END):
                     continue
 
-                dataset = xr.open_dataset(handle, engine="h5netcdf", decode_timedelta=False)
-                try:
-                    grid = (
-                        dataset["precipitation"]
-                        .isel(time=0)
-                        .sel(lat=slice(south, north), lon=slice(west, east))
-                        .transpose("lat", "lon")
-                    )
-                    lats, lons, values = grid["lat"].values, grid["lon"].values, grid.values
-                    values = values.copy()  # detach before closing the dataset
-                finally:
-                    dataset.close()
-
+                lats, lons, values = frame
                 if weights is None:
                     weights = build_weights(lats, lons, districts, geometries)
 
