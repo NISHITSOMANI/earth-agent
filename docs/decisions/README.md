@@ -26,6 +26,8 @@ failing.
 | [0011](0011-district-currency-and-the-four-refusals.md) | District currency: four kinds of refusal | **Amends 0006** | Enumerated every post-2023 district change against LGD's own list. Found that Delhi — 11 districts, reorganised into 13 — was being answered for, and that Ladakh has **eight** districts, not seven. |
 | [0012](0012-boundary-licence-and-what-may-be-published.md) | Boundary licence, and the three meanings of "publish" | **Amends 0006** | Survey of India does publish free district boundaries, but coarser and no more current, and commercial use is unconfirmed. Statistics are not maps: only the map is regulated. |
 | [0013](0013-climatology-baseline.md) | Climatology baseline 2001–2020, plus requested windows | Accepted | Resolves D-BASE. The gold questions ask for *trailing* windows ("the 10-year average"), so a single fixed normal was never going to be enough — both kinds are first-class. |
+| [0014](0014-credential-free-alternative-evaluated-and-rejected.md) | CHIRPS and IMD evaluated; Earthdata dependency stays | Accepted | CHIRPS daily is IMERG Late redistributed, by CHC's own README — ruled out before any agreement statistic matters. IMD has no current-year file and reproduces the Leh problem. |
+| [0015](0015-giovanni-cross-check-of-the-ground-truth.md) | Giovanni cross-check: 3 of 4 numbers | Accepted, gate open | Our polygon mean reproduces the gold value exactly; cos-weighting and the polygon/bbox gap are both measured. Harmony's independent averaging service could not be reached — open, not failed. |
 
 ## The two that changed the product
 
