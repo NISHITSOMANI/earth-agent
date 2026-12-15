@@ -34,6 +34,7 @@ data = [
     "pandas>=2.2",
     "harmony-py>=0.4",
     "duckdb>=1.1",
+    "shapely>=2.0",
     "pyarrow>=17",
 ]
 

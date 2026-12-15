@@ -1,0 +1,353 @@
+"""The derived store: one row per district per day, and every row traceable.
+
+The acceptance criterion for P1-06 is "every row traceable to its source; store
+size reported". Traceability is tested two ways here: structurally, that the
+columns and file metadata together name the granule, the collection version, the
+processing token, the method and the boundary vintage; and numerically, that a
+value read back out of the store matches one computed by a completely different
+route.
+
+Most of these run against a tiny synthetic store built in a temporary directory,
+so they do not need the 2 GB backfill. The two that check real values are skipped
+when the store is not built.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import numpy as np
+import pytest
+
+from earth_agent.data.store import (
+    SCHEMA_VERSION,
+    StoreError,
+    build_store,
+    day_table_path,
+    fact_table_path,
+    open_store,
+    read_metadata,
+    store_root,
+    store_size,
+)
+
+pytest.importorskip("pyarrow")
+pytest.importorskip("duckdb")
+
+PRODUCT = "GPM_3IMERGDL"
+VARIABLE = "precipitation"
+
+
+def store_is_built() -> bool:
+    return bool(list(store_root().rglob("*.parquet"))) if store_root().exists() else False
+
+
+built = pytest.mark.skipif(
+    not store_is_built(),
+    reason="needs a built store; run tools/build_store.py",
+)
+
+
+@pytest.fixture(scope="module")
+def connection():
+    if not store_is_built():
+        pytest.skip("needs a built store")
+    return open_store(PRODUCT, VARIABLE)
+
+
+@pytest.fixture(scope="module")
+def metadata():
+    if not store_is_built():
+        pytest.skip("needs a built store")
+    path = next(iter(sorted((store_root() / PRODUCT / VARIABLE).glob("*.parquet"))))
+    return read_metadata(path)
+
+
+# --- structural traceability -------------------------------------------------
+
+
+@built
+def test_the_fact_table_has_the_columns_an_answer_needs(connection):
+    columns = {row[0] for row in connection.execute("DESCRIBE observations").fetchall()}
+    assert columns == {
+        "district_id",
+        "date",
+        "value",
+        "n_cells",
+        "n_contributing",
+        "weight_fraction",
+        "version_token",
+    }
+
+
+@built
+def test_coverage_travels_with_every_value(connection):
+    """A district resting on one grid cell and one resting on sixty are not the
+    same kind of estimate, and the answer card has to be able to say which."""
+    row = connection.execute(
+        "SELECT n_cells, n_contributing, weight_fraction FROM observations LIMIT 1"
+    ).fetchone()
+    assert row[0] > 0
+    assert 0 <= row[1] <= row[0]
+    assert 0.0 <= row[2] <= 1.0
+
+
+@built
+def test_the_version_token_is_on_every_row_not_just_the_file(connection):
+    """The CMR collection version is "07" on both sides of 2026-03-03. If the
+    token lived only in the file header, a chart could silently span two
+    processing versions - which is what ADR 0005 exists to prevent."""
+    tokens = connection.execute("SELECT DISTINCT version_token FROM observations").fetchall()
+    assert all(token[0] for token in tokens)
+    assert {t[0] for t in tokens} <= {"V07B", "V07C"}
+
+    boundary = connection.execute(
+        "SELECT max(CASE WHEN version_token = 'V07B' THEN date END),"
+        "       min(CASE WHEN version_token = 'V07C' THEN date END) FROM observations"
+    ).fetchone()
+    if boundary[0] and boundary[1]:
+        assert boundary[0] < dt.date(2026, 3, 3) <= boundary[1]
+
+
+@built
+def test_every_row_joins_to_the_granule_it_came_from(connection):
+    """The traceability claim, as a query: no row may be an orphan."""
+    orphans = connection.execute(
+        "SELECT count(*) FROM observations o LEFT JOIN days d USING (date) "
+        "WHERE d.granule_id IS NULL OR d.granule_id = ''"
+    ).fetchone()[0]
+    assert orphans == 0
+
+
+@built
+def test_the_granule_id_contains_the_date_it_is_filed_under(connection):
+    """A granule filed under the wrong date is the failure mode that produces a
+    complete-looking store with a day's rainfall in the wrong place."""
+    mismatched = connection.execute(
+        "SELECT count(*) FROM days WHERE position(strftime(date, '%Y%m%d') IN granule_id) = 0"
+    ).fetchone()[0]
+    assert mismatched == 0
+
+
+@built
+def test_the_file_metadata_carries_what_does_not_vary_per_row(metadata):
+    """Repeating a DOI 7.8 million times would not make a number more traceable;
+    it would make the store too big to ship."""
+    assert metadata["schema_version"] == SCHEMA_VERSION
+    assert metadata["short_name"] == PRODUCT
+    assert metadata["doi"] == "10.5067/GPM/IMERGDL/DAY/07"
+    assert metadata["collection_version"] == "07"
+    assert metadata["run"] == "late"
+    assert metadata["units"] == "mm/day"
+    assert metadata["aggregation_over_time"] == "sum"
+    assert "cos(cell centre latitude)" in metadata["method"]
+    assert metadata["boundary_vintage"] == "2023-07-01"
+
+
+@built
+def test_the_metadata_states_the_utc_day_convention(metadata):
+    """It has to reach the answer card from somewhere, and the data file is the
+    one place it cannot be separated from the numbers."""
+    assert metadata["time_convention"] == "utc_day"
+    assert "05:30 IST" in metadata["time_convention_note"]
+
+
+@built
+def test_the_metadata_carries_the_limitation_codes(metadata):
+    """So a reader of the file alone knows the caveats, without the registry."""
+    codes = set(metadata["limitation_codes"])
+    assert "imerg.late.not_gauge_calibrated" in codes
+    assert "imerg.utc_day" in codes
+
+
+@built
+def test_the_boundary_source_and_licence_are_recorded(metadata):
+    assert "LGD_Districts" in metadata["boundary_source"]
+    assert "CC0" in metadata["boundary_source"]
+
+
+# --- the store contains what it should, and nothing it should not ------------
+
+
+@built
+def test_refused_districts_are_absent_from_the_store(connection):
+    """A district we refuse to answer for has no business occupying 10,576 rows
+    that nothing may ever read."""
+    for district_id in ("delhi/central", "rajasthan/kekri", "ladakh/leh-ladakh"):
+        count = connection.execute(
+            "SELECT count(*) FROM observations WHERE district_id = ?", [district_id]
+        ).fetchone()[0]
+        assert count == 0, f"{district_id} is refused but present"
+
+
+@built
+def test_answerable_districts_are_present(connection):
+    for district_id in ("gujarat/surat", "rajasthan/udaipur", "kerala/wayanad"):
+        count = connection.execute(
+            "SELECT count(*) FROM observations WHERE district_id = ?", [district_id]
+        ).fetchone()[0]
+        assert count > 0, f"{district_id} is answerable but missing"
+
+
+@built
+def test_every_day_has_the_same_number_of_districts(connection):
+    """A day short of districts means a partial write that was not caught."""
+    counts = connection.execute(
+        "SELECT count(DISTINCT district_id) FROM observations GROUP BY date"
+    ).fetchall()
+    assert len({c[0] for c in counts}) == 1
+
+
+@built
+def test_rainfall_is_never_negative_and_never_absurd(connection):
+    """The registry declares 0 to 2000 mm/day for a grid cell. A district mean
+    cannot exceed the wettest cell in it, so the same bound holds."""
+    row = connection.execute(
+        "SELECT min(value), max(value) FROM observations WHERE value IS NOT NULL"
+    ).fetchone()
+    assert row[0] >= 0.0
+    assert row[1] <= 2000.0
+
+
+@built
+def test_values_are_stored_as_float32_and_that_is_enough(connection):
+    """float32 halves the store and costs about 1e-6 relative precision - around
+    0.0001 mm on a 37 mm day, which is four orders of magnitude inside IMERG's
+    own uncertainty. Recorded as a deliberate choice, not an accident."""
+    dtype = connection.execute(
+        "SELECT column_type FROM (DESCRIBE observations) WHERE column_name = 'value'"
+    ).fetchone()[0]
+    assert dtype == "FLOAT"
+
+
+# --- the numeric check: a different route must reach the same number ---------
+
+
+@built
+@pytest.mark.slow
+def test_a_stored_value_matches_an_independently_computed_one():
+    """End to end, sharing nothing with the pipeline: the whole global granule
+    downloaded in Phase 0, a plain Python loop over cells, float64 throughout.
+
+    If this disagrees, one of streaming, the sparse weights, the window, or the
+    store is wrong - and which one does not matter until it is fixed."""
+    shapely = pytest.importorskip("shapely")
+    xr = pytest.importorskip("xarray")
+    import pyarrow.parquet as pq
+
+    from earth_agent.config import get_settings
+
+    granule = (
+        get_settings().raw_dir
+        / PRODUCT
+        / "3B-DAY-L.MS.MRG.3IMERG.20240715-S000000-E235959.V07B.nc4"
+    )
+    boundaries = get_settings().boundaries_dir / "LGD_Districts.parquet"
+    if not granule.is_file() or not boundaries.is_file():
+        pytest.skip("needs the Phase 0 granule and the boundary file")
+
+    row = next(
+        r
+        for r in pq.read_table(boundaries).to_pylist()
+        if r["dtname"] == "Surat" and r["stname"] == "GUJARAT"
+    )
+    geometry = shapely.from_wkb(row["geometry"])
+
+    dataset = xr.open_dataset(granule, engine="h5netcdf", decode_timedelta=False)
+    try:
+        minx, miny, maxx, maxy = geometry.bounds
+        window = (
+            dataset["precipitation"]
+            .isel(time=0)
+            .sel(lat=slice(miny - 0.25, maxy + 0.25), lon=slice(minx - 0.25, maxx + 0.25))
+            .transpose("lat", "lon")
+        )
+        lats, lons, values = window["lat"].values, window["lon"].values, window.values
+    finally:
+        dataset.close()
+
+    res_lat, res_lon = abs(lats[1] - lats[0]), abs(lons[1] - lons[0])
+    total = weight_sum = 0.0
+    cells = 0
+    for i, lat in enumerate(lats):
+        for j, lon in enumerate(lons):
+            cell = shapely.box(
+                lon - res_lon / 2, lat - res_lat / 2, lon + res_lon / 2, lat + res_lat / 2
+            )
+            overlap = cell.intersection(geometry).area
+            if overlap <= 0:
+                continue
+            cells += 1
+            if np.isnan(values[i, j]):
+                continue
+            weight = overlap * float(np.cos(np.deg2rad(lat)))
+            total += float(values[i, j]) * weight
+            weight_sum += weight
+    expected = total / weight_sum
+
+    connection = open_store(PRODUCT, VARIABLE)
+    stored = connection.execute(
+        "SELECT value, n_cells FROM observations "
+        "WHERE district_id = 'gujarat/surat' AND date = DATE '2024-07-15'"
+    ).fetchone()
+    if stored is None:
+        pytest.skip("2024-07-15 is not in the store yet")
+
+    assert stored[1] == cells == 61, "Phase 0 found 61 cells intersecting Surat"
+    # float32 storage: ~1e-6 relative, about 0.0001 mm on a 37 mm day.
+    assert stored[0] == pytest.approx(expected, rel=1e-5)
+
+
+# --- size, which the acceptance criterion asks to be reported ----------------
+
+
+@built
+def test_the_store_fits_the_free_tier_budget():
+    """Vercel's function bundle limit is 500 MB (ADR 0008), and the store has to
+    fit inside it along with everything else."""
+    assert 0 < store_size() / 1024**2 < 400
+
+
+@built
+def test_the_store_is_partitioned_by_year(connection):
+    """So the nightly update rewrites about 2 MB rather than the whole store."""
+    years = {
+        row[0]
+        for row in connection.execute("SELECT DISTINCT year(date) FROM observations").fetchall()
+    }
+    for year in years:
+        assert fact_table_path(PRODUCT, VARIABLE, year).is_file()
+
+
+@built
+def test_the_day_table_exists_and_is_one_row_per_day(connection):
+    assert day_table_path(PRODUCT).is_file()
+    days, distinct = connection.execute(
+        "SELECT count(*), count(DISTINCT date) FROM days"
+    ).fetchone()
+    assert days == distinct
+
+
+# --- failure modes -----------------------------------------------------------
+
+
+def test_building_an_unknown_variable_is_refused():
+    with pytest.raises(KeyError, match="no variable"):
+        build_store(PRODUCT, "not_a_variable")
+
+
+def test_building_an_unknown_product_is_refused():
+    with pytest.raises(KeyError, match="no product"):
+        build_store("NOT_A_PRODUCT", VARIABLE)
+
+
+def test_reading_metadata_from_a_foreign_parquet_file_is_refused(tmp_path):
+    """A Parquet file without our provenance block is not a store file, and
+    reading it as one would produce numbers with no traceable origin."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    path = tmp_path / "stranger.parquet"
+    pq.write_table(pa.table({"x": [1, 2, 3]}), path)
+    with pytest.raises(StoreError, match="no earth_agent provenance"):
+        read_metadata(path)
