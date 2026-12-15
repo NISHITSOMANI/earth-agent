@@ -388,3 +388,57 @@ def test_retry_does_not_catch_a_programming_error():
 
     with pytest.raises(KeyError):
         _with_retry(broken, attempts=4)
+
+
+# --- a hung read cannot hold an ingestion hostage ----------------------------
+
+
+def test_a_hung_read_is_abandoned_at_the_timeout():
+    """A single stuck HTTP read froze an ingestion for over twenty minutes with
+    nothing written. Bounded now: the stuck read yields None, like a failed one,
+    and the day is retried on the next run."""
+    import threading
+    import time
+
+    from earth_agent.data.ingest import _read_batch
+
+    release = threading.Event()
+
+    def read(handle):
+        if handle == "stuck":
+            release.wait(30)
+            return "late"
+        return f"frame-{handle}"
+
+    started = time.monotonic()
+    try:
+        results = _read_batch(read, ["a", "stuck", "b"], concurrency=3, timeout=0.5)
+    finally:
+        release.set()
+    assert time.monotonic() - started < 5
+    assert results == ["frame-a", None, "frame-b"]
+
+
+def test_a_read_that_raises_yields_none_rather_than_failing_the_batch():
+    from earth_agent.data.ingest import _read_batch
+
+    def read(handle):
+        if handle == "bad":
+            raise OSError("connection reset")
+        return handle.upper()
+
+    assert _read_batch(read, ["x", "bad", "y"], concurrency=2, timeout=5) == ["X", None, "Y"]
+
+
+def test_results_keep_the_order_of_their_handles():
+    """Frames are matched to days by position; reordering them would file one
+    day's rainfall under another day's date."""
+    import time
+
+    from earth_agent.data.ingest import _read_batch
+
+    def read(handle):
+        time.sleep(0.05 * (3 - handle))
+        return handle
+
+    assert _read_batch(read, [0, 1, 2], concurrency=3, timeout=5) == [0, 1, 2]

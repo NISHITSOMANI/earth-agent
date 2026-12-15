@@ -39,7 +39,7 @@ import os
 import re
 import tempfile
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
 from functools import partial
 from pathlib import Path
@@ -52,6 +52,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = [
     "DEFAULT_CONCURRENCY",
+    "READ_TIMEOUT_SECONDS",
     "DayRecord",
     "GranuleReader",
     "IngestError",
@@ -71,6 +72,13 @@ DEFAULT_CONCURRENCY = 6
 
 #: Granule handles held open at once. Twenty held 1.1 GB resident in Phase 0.
 DEFAULT_BATCH = 12
+
+#: Seconds a whole batch of granule reads may take before the stragglers are
+#: abandoned. A batch of 12 at six-way concurrency normally finishes in well
+#: under two minutes. A single hung HTTP read once froze an ingestion for over
+#: twenty minutes with nothing written; without a bound, the unattended nightly
+#: job would hang the same way, forever, and look like a quiet night.
+READ_TIMEOUT_SECONDS = 600
 
 #: Degrees of slack around the district extent, so that a cell straddling the
 #: coastline is still read whole. Three IMERG cells; under half a MERRA-2 cell.
@@ -390,6 +398,7 @@ def ingest_months(
     newest_first: bool = False,
     today: dt.date | None = None,
     on_progress=None,
+    read_timeout: float = READ_TIMEOUT_SECONDS,
 ) -> list[DayRecord]:
     """Ingest the India window for every month touched by ``start``..``end``.
 
@@ -473,9 +482,10 @@ def ingest_months(
             chunk = plan[offset : offset + batch]
             handles = _with_retry(earthaccess.open, [item.granule for item in chunk])
             try:
-                with ThreadPoolExecutor(max_workers=concurrency) as pool:
-                    frames_read = list(pool.map(read_window, handles))
+                frames_read = _read_batch(read_window, handles, concurrency, read_timeout)
             finally:
+                # Closing the handles also unblocks any read still stuck on a
+                # dead socket, so an abandoned worker thread can finish.
                 for handle in handles:
                     _close(handle)
 
@@ -554,6 +564,26 @@ def ingest_months(
             on_progress(year, month, len(records), len(expected), "written")
 
     return written
+
+
+def _read_batch(read_window, handles, concurrency: int, timeout: float) -> list:
+    """Read a batch in parallel, giving up on any read still running at ``timeout``.
+
+    A read that does not finish in time yields ``None``, exactly like a read that
+    raised: the day stays out of the ledger and the next run fetches it again.
+    The pool is shut down without waiting, so one stuck socket cannot hold the
+    whole ingestion hostage.
+    """
+    pool = ThreadPoolExecutor(max_workers=concurrency)
+    futures = [pool.submit(read_window, handle) for handle in handles]
+    try:
+        wait(futures, timeout=timeout)
+        return [
+            future.result() if future.done() and not future.exception() else None
+            for future in futures
+        ]
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _granule_id(granule: object) -> str:
