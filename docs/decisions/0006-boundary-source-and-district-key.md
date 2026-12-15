@@ -1,9 +1,31 @@
 # 6. Boundary source, district key, and what we refuse to claim
 
-- **Status:** Accepted (with an unresolved licence question, see Consequences)
+- **Status:** Accepted, **amended by [ADR 0011](0011-district-currency-and-the-four-refusals.md) and [ADR 0012](0012-boundary-licence-and-what-may-be-published.md)**
 - **Date:** 2026-12-14
 - **Phase:** P0-10
 - **Evidence:** [Phase 0 research findings §3](../research/phase0-findings.md)
+
+> **Amendments, 2026-12-15 (P1-13).** The principles below stand. Four factual claims do not,
+> and they are corrected rather than edited away, so the trail survives.
+>
+> 1. **Ladakh has eight districts, not seven.** Sankoo (LGD 802) was notified 2026-10-16,
+>    after Phase 0 was written. The five earlier ones were notified **2026-04-27**;
+>    2026-04-29 is the inauguration date.
+> 2. **The change list below is not the whole list.** Phase 0 named Ladakh and Rajasthan
+>    because those were the two it tripped over. Delhi was reorganised from 11 districts to
+>    13 on 2025-12-25 and every Delhi polygon here is stale; ten further states lost
+>    territory to new districts. [ADR 0011](0011-district-currency-and-the-four-refusals.md)
+>    enumerates all of it against LGD's own current list.
+> 3. **The National Geospatial Policy 2022 does not constrain this project.** Its gazette
+>    text (S.O. 6095(E)) was read end to end and contains no boundary-depiction clause, no
+>    licensing term and no obligation on any private publisher. Citing it here overstated
+>    the position. See [ADR 0012](0012-boundary-licence-and-what-may-be-published.md).
+> 4. **The Criminal Law Amendment Act / Jammu & Kashmir question is answerable from the
+>    statutes**, and was marked unverified only because `indiacode.nic.in` was unreachable.
+>    On their face, s.2(2) does not reach the UT. It changes nothing we build.
+>
+> Also from ADR 0012: "publishing" is three different acts in Indian law, and only one of
+> them is regulated. Statistics keyed to district names are not a map of India.
 
 ## Context
 

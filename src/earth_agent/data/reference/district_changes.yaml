@@ -1,26 +1,42 @@
 # What has changed since the boundary file's vintage, and what we therefore refuse.
 #
 # ADR 0006: "Districts changed since the file's ~mid-2023 vintage must be refused,
-# not approximated." An override table of LGD codes cannot manufacture a polygon,
-# and the upstream BharatMaps service is token-gated, so there is no self-service
-# path to current geometry. For an affected district the honest answer is a refusal
-# that explains the boundary change.
+# not approximated." We cannot compute a statistic for a polygon we do not have,
+# and an override table of LGD codes cannot manufacture one.
 #
-# THIS TABLE IS DELIBERATELY INCOMPLETE. `completeness: partial` is not an
-# oversight, it is the current state of knowledge, and `completed_by` names the
-# task that closes it. Until then, a state known to have been reorganised is
-# marked suspect WHOLE, because a district abolished in 2024 returned its
-# territory to neighbours whose polygons are therefore also stale - and we cannot
-# yet say which neighbours. Refusing a state we could partly answer is a visible
-# cost; answering with a polygon that no longer exists is an invisible one, and
-# this product exists to prefer the visible kind.
+# P1-13 replaced this file's first version, which refused Rajasthan and Ladakh
+# whole because the changes had not been enumerated. They now are, against the
+# Local Government Directory's own current district list and the state gazette
+# notifications behind each change. Two things that cost the product nothing and
+# were simply wrong before: refusing 29 Rajasthan districts that never changed,
+# and ANSWERING for all 11 Delhi districts, which were reorganised into 13 on
+# 2025-12-25 and of which not one polygon here is current.
+#
+# The four kinds of entry are not interchangeable, because the apology differs:
+#
+#   abolished        the district no longer exists; our polygon describes nothing
+#   boundary_cut     it still exists, same name and same LGD code, but territory
+#                    was carved out of it, so our polygon over-covers. These are
+#                    the ones a naive code-level diff MISSES - nothing about the
+#                    key changed - and they are the largest group
+#   renamed          the name changed and the geometry did not. ANSWERABLE, with
+#                    the new name noted. Refusing these would be wrong
+#   key_defect       the row itself is unsound, independently of any change
+#
+# Counts reconcile exactly: 785 rows, minus 2 non-LGD rows (Muzaffarabad and
+# Mirpur, both dist_lgd = 0) = 783; minus 13 rows LGD does not carry, plus the
+# 20 LGD districts we have no polygon for = 790, which is what LGD published on
+# 2026-12-15.
 
 vintage: 2023-07-01
 vintage_note: >-
-  The file carries no single vintage marker. Its `year_stat` column reads 2011_c on
-  622 of 785 rows and ranges up to 2023 on 19, so the attribute table is keyed to
-  Census 2011 even where the geometry is newer. ADR 0006 settled on a ~mid-2023
-  vintage from the newest rows; 2023-07-01 is that estimate, not a published date.
+  The file carries no single vintage marker, and "keyed to Census 2011" - this
+  file's own earlier wording - was too kind. year_stat is a mixed-vintage
+  composite: 622 rows read 2011_c, but 41 read 2016_c, 31 update2014, 30 2022,
+  19 2023, 13 blank, and the rest scatter across 2012-2020. Different rows were
+  sourced at different times, which is a worse provenance problem than one stale
+  census, because no single date describes the file. 2023-07-01 is an estimate
+  from the newest rows, not a published date.
 source: https://github.com/ramSeraph/indian_admin_boundaries
 source_layer: LGD_Districts
 licence: CC0 1.0
@@ -29,47 +45,279 @@ licence_note: >-
   BharatMaps and attributed to the Local Government Directory. India's DST
   Guidelines (Feb 2021) clause 8(xiii) make Survey of India published maps the
   standard, and this is not SoI data. The licence chain is UNPROVEN. No commercial
-  claim may rest on this layer until P1-13 resolves it (ADR 0006, Consequences).
-completeness: partial
+  claim may rest on this layer. See ADR 0012 for what P1-13 established about
+  Survey of India's own terms, which are worse: SoI asserts copyright and licenses
+  per use-class.
+completeness: enumerated
 completed_by: P1-13
 checked_on: 2026-12-15
+authority: https://lgdirectory.gov.in/reportonStatewiseEntityDetails.do
+authority_note: >-
+  LGD published 790 districts on 2026-12-15 ("Data last updated on 15 Dec 2026,
+  12:00 PM"). That total excludes Mahe, Yanam and Itanagar Capital Complex, so it
+  is not interchangeable with "the number of districts in India" as other sources
+  count it. LGD's captcha-free dropdown service reproduces the 790 exactly and is
+  the recurring drift check: see tools/check_district_currency.py.
+open_questions:
+  - >-
+    Inter-state boundary alterations are not enumerated here. The Assam-Arunachal
+    Pradesh boundary agreement of 2023-04-20 covers 123 disputed villages, and
+    implementation is ongoing. Whether and when our polygons reflect it is unknown,
+    so districts along that border may be stale in a way this table does not catch.
+  - >-
+    Whether Itanagar Capital Complex is legally a district is unresolved: the
+    Arunachal Pradesh state portal advertises 28 districts, which would include it;
+    LGD counts 27 and excludes it. indiacode.gov.in would settle it and redirects
+    to root. The row is refused either way, because its LGD code is wrong.
 
-# Districts present in our file whose polygon no longer describes a real district.
-# Each needs a primary source. Empty until P1-13 enumerates them individually:
-# everything known today is recorded at state level under `suspect_states`, which
-# is the honest granularity for what we currently know.
-superseded: []
+# --- districts that no longer exist ----------------------------------------
+# Our polygon describes territory that is now part of something else.
 
-# States known to have been reorganised since the vintage, where the affected
-# districts have not yet been enumerated. Every district in such a state is
-# refused until P1-13 narrows this to the districts actually affected.
-suspect_states:
-  - state: LADAKH
+abolished:
+  - state: DELHI
+    name: Shahdara
+    effective: 2025-12-25
+    authority: Notification No. F.223/SDM-II(HQ)/Land/2025/285 dated 25.12.2025 (GNCTD)
+    source: https://revenue.delhi.gov.in/sites/default/files/revenue/important-news/staff.pdf
     reason: >-
-      Ladakh had five new districts inaugurated on 2026-04-29, taking it from 2 to 7.
-      This file holds only Kargil and Leh Ladakh, drawn at their pre-split extent, so
-      both polygons now cover territory that belongs to the new districts. Until the
-      new boundaries are sourced, no Ladakh district can be answered for.
-    evidence: docs/decisions/0006-boundary-source-and-district-key.md
-  - state: RAJASTHAN
-    reason: >-
-      Nine districts created in 2023 were abolished on 2024-12-28, taking Rajasthan
-      from 50 to 41. Their territory returned to neighbouring districts, so the
-      neighbours' boundaries changed too - and which neighbours has not been
-      established. This file still holds all 50. Until the changes are enumerated,
-      no Rajasthan district can be answered for.
-    evidence: docs/decisions/0006-boundary-source-and-district-key.md
+      Dissolved in Delhi's reorganisation from 11 districts to 13. The Divisional
+      Commissioner's order of 27.12.2025 states that "erstwhile District Shahdara
+      has been dissolved".
 
-# Districts that exist today but were created after this file's vintage, so there
-# is no polygon for them at all. Listed so that asking for one produces "this
-# district was created after our boundary data" rather than "no such place".
-# [unverified] The five Ladakh names are not yet confirmed against a gazette
-# notification; P1-13 confirms or corrects them.
-missing: []
+  # Rajasthan abolished nine of the districts it had created in 2023, by Gazette
+  # Notifications Sr.P.9(21)Raj-1/2024-(1 to 9), all dated 2024-12-29. The cabinet
+  # decision was 2024-12-28; the gazette is the operative date, and the earlier
+  # version of this file carried the cabinet date by mistake.
+  - {state: RAJASTHAN, name: Dudu, effective: 2024-12-29, dist_lgd: 769}
+  - {state: RAJASTHAN, name: Gangapurcity, effective: 2024-12-29, dist_lgd: 771}
+  - {state: RAJASTHAN, name: Neem Ka Thana, effective: 2024-12-29, dist_lgd: 773}
+  - {state: RAJASTHAN, name: Anoopgarh, effective: 2024-12-29, dist_lgd: 776}
+  - {state: RAJASTHAN, name: Jodhpur Gramin, effective: 2024-12-29, dist_lgd: 778}
+  - {state: RAJASTHAN, name: Sanchor, effective: 2024-12-29, dist_lgd: 779}
+  - {state: RAJASTHAN, name: Shahpura, effective: 2024-12-29, dist_lgd: 780}
+  - {state: RAJASTHAN, name: Kekri, effective: 2024-12-29, dist_lgd: 781}
+  - {state: RAJASTHAN, name: Jaipur Gramin, effective: 2024-12-29, dist_lgd: 783}
+
+abolished_defaults:
+  authority: Rajasthan Gazette Notifications Sr.P.9(21)Raj-1/2024-(1 to 9) dated 2024-12-29
+  source: https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12834
+  reason: >-
+    One of nine districts created in Rajasthan in 2023 and abolished on 2024-12-29,
+    its territory merged back into neighbouring districts. LGD does not carry it.
+
+# --- districts whose territory was cut after our file was made ---------------
+# Same name, same LGD code, different shape. Nothing about the key changed, so a
+# code-level diff finds none of these - which is exactly why they are listed.
+
+boundary_cut:
+  # Delhi: the 25.12.2025 notification reorganised ALL eleven districts into
+  # thirteen, mapping nine "erstwhile districts" onto the new ones. Not one Delhi
+  # polygon in this file is current.
+  - {state: DELHI, name: Central}
+  - {state: DELHI, name: East}
+  - {state: DELHI, name: New Delhi}
+  - {state: DELHI, name: North}
+  - {state: DELHI, name: North East}
+  - {state: DELHI, name: North West}
+  - {state: DELHI, name: South}
+  - {state: DELHI, name: South East}
+  - {state: DELHI, name: South West}
+  - {state: DELHI, name: West}
+
+  # Rajasthan: the twelve districts that absorbed the nine abolished ones.
+  - {state: RAJASTHAN, name: Ajmer}
+  - {state: RAJASTHAN, name: Tonk}
+  - {state: RAJASTHAN, name: Bhilwara}
+  - {state: RAJASTHAN, name: Bikaner}
+  - {state: RAJASTHAN, name: Ganganagar}
+  - {state: RAJASTHAN, name: Jalore}
+  - {state: RAJASTHAN, name: Jhunjhunu}
+  - {state: RAJASTHAN, name: Sikar}
+  - {state: RAJASTHAN, name: Karauli}
+  - {state: RAJASTHAN, name: Sawai Madhopur}
+  - {state: RAJASTHAN, name: Jaipur}
+  - {state: RAJASTHAN, name: Jodhpur}
+
+  # Ladakh: five districts were carved out on 2026-04-27 and a sixth, Sankoo, on
+  # 2026-10-16. Ladakh now has EIGHT districts, not the seven Phase 0 recorded.
+  - {state: LADAKH, name: Leh Ladakh}
+  - {state: LADAKH, name: Kargil}
+
+  # Each of these lost territory to exactly one new district.
+  - {state: MADHYA PRADESH, name: Rewa}
+  - {state: MADHYA PRADESH, name: Satna}
+  - {state: MADHYA PRADESH, name: Chhindwara}
+  - {state: ARUNACHAL PRADESH, name: Lower Subansiri}
+  - {state: ARUNACHAL PRADESH, name: West Kameng}
+  - {state: ARUNACHAL PRADESH, name: East Kameng}
+  - {state: NAGALAND, name: Phek}
+  - {state: GUJARAT, name: Banas Kantha}
+  - {state: HARYANA, name: Hisar}
+  - {state: GOA, name: South Goa}
+  - {state: ANDHRA PRADESH, name: Prakasam}
+  - {state: ANDHRA PRADESH, name: Alluri Sitharama Raju}
+
+boundary_cut_reasons:
+  delhi: >-
+    Delhi was reorganised from 11 districts to 13 by Notification
+    No. F.223/SDM-II(HQ)/Land/2025/285 dated 25.12.2025. The order maps nine
+    "erstwhile districts" onto the reorganised ones, so every Delhi polygon in
+    this file predates the change.
+  rajasthan: >-
+    Absorbed part of one of the nine districts abolished on 2024-12-29, so its
+    boundary is larger now than the polygon stored here.
+  ladakh/leh-ladakh: >-
+    Sham, Nubra and Changthang were carved out of Leh and notified 2026-04-27
+    (inaugurated 2026-04-29). The polygon here is the pre-split Leh, which also
+    covers Aksai Chin, Gilgit-Baltistan and the Shaksgam Valley.
+  ladakh/kargil: >-
+    Zanskar and Drass were carved out on 2026-04-27, and Sankoo on 2026-10-16.
+    The polygon here is the pre-split Kargil.
+  madhya-pradesh/rewa: Mauganj was carved out of Rewa, effective 2023-08-13.
+  madhya-pradesh/satna: Maihar was carved out of Satna, effective 2023-10-05.
+  madhya-pradesh/chhindwara: Pandhurna was carved out of Chhindwara, effective 2023-10-05.
+  arunachal-pradesh/lower-subansiri: Keyi Panyor was carved out, effective 2024-11-25.
+  arunachal-pradesh/west-kameng: Bichom was carved from West and East Kameng, effective 2025-01-10.
+  arunachal-pradesh/east-kameng: Bichom was carved from West and East Kameng, effective 2025-01-10.
+  nagaland/phek: Meluri was carved out of Phek, effective 2024-11-02.
+  gujarat/banas-kantha: >-
+    Vav-Tharad was created by bifurcating Banaskantha; LGD effective 2025-09-24,
+    operative 2025-10-02 under the Gujarat Land Revenue Code 1879.
+  haryana/hisar: >-
+    Hansi was created from Hisar as Haryana's 23rd district. LGD records 2025-12-19;
+    the district's own site gives 2025-12-22.
+  goa/south-goa: >-
+    Kushavati was carved from the southern and eastern portions of South Goa by
+    Notification No. 16/29/1/2023-Rev-I/3259 dated 2025-12-31, taking the
+    Dharbandora, Sanguem, Quepem and Canacona talukas.
+  andhra-pradesh/prakasam: >-
+    Markapuram was carved out by G.O. Ms. No. 524, Revenue (Lands-IV), 2025-12-30.
+  andhra-pradesh/alluri-sitharama-raju: >-
+    Polavaram was carved out by G.O. Ms. No. 517, Revenue (Lands-IV), 2025-12-30.
+
+# --- rows that are unsound for reasons other than a change -------------------
+
+key_defect:
+  - state: ARUNACHAL PRADESH
+    name: Itanagar capital complex
+    reason: >-
+      This row carries dist_lgd = 766, which is not an Arunachal Pradesh code at
+      all: LGD assigns 766 to Mauganj district in Madhya Pradesh. LGD's 27-entry
+      Arunachal list contains no Itanagar Capital Complex at any code. Whether it
+      is legally a district is itself unresolved - the state portal advertises 28
+      districts, LGD counts 27 - but the row is refused regardless, because a key
+      that collides with a different state's district cannot be trusted in a join.
+    source: https://lgdirectory.gov.in/reportonStatewiseEntityDetails.do
+  - state: PUDUCHERRY
+    name: Mahe
+    reason: >-
+      Not an LGD district and never was. Puducherry UT has two administrative
+      districts, Puducherry and Karaikal; this file's four reflect Census 2011
+      definitions. This is a vintage defect, not a post-2023 change.
+    source: https://lgdirectory.gov.in/reportonStatewiseEntityDetails.do
+  - state: PUDUCHERRY
+    name: Yanam
+    reason: >-
+      Not an LGD district and never was, for the same reason as Mahe.
+    source: https://lgdirectory.gov.in/reportonStatewiseEntityDetails.do
+
+# --- renames: the name changed, the geometry did not -------------------------
+# These stay ANSWERABLE. Refusing a district because somebody renamed it would be
+# refusing to answer a question we can answer perfectly well. The new name is
+# noted on the answer and aliased in district_aliases.yaml.
+
+renamed:
+  - state: ASSAM
+    name: Karimganj
+    new_name: Sribhumi
+    effective: 2024-11-21
+    reason: Renamed to Sribhumi, effective 2024-11-21 per LGD. Boundaries unchanged.
+  - state: MAHARASHTRA
+    name: Aurangabad
+    new_name: Chhatrapati Sambhajinagar
+    effective: 2023-09-15
+    reason: >-
+      Renamed to Chhatrapati Sambhajinagar, LGD effective 2023-09-15, following
+      central approval in February 2023. Boundaries unchanged.
+  - state: MAHARASHTRA
+    name: Osmanabad
+    new_name: Dharashiv
+    effective: 2023-09-15
+    reason: Renamed to Dharashiv, LGD effective 2023-09-15. Boundaries unchanged.
+  - state: MAHARASHTRA
+    name: Ahmednagar
+    new_name: Ahilyanagar
+    effective: 2024-10-04
+    reason: Renamed to Ahilyanagar, LGD effective 2024-10-04. Boundaries unchanged.
+  - state: KARNATAKA
+    name: Ramanagara
+    new_name: Bengaluru South
+    effective: 2025-05-23
+    reason: >-
+      Renamed to Bengaluru South, LGD effective 2025-05-23, headquarters remaining
+      at Ramanagara. Boundaries unchanged.
+
+  # Odisha legally substituted the English spellings of twelve district names by
+  # Gazette Extraordinary No. 2676 of 2026-06-22 (R&DM Notification
+  # No. 26277 RDM-DRC-POLICY-0003/2025/R&DM). The gazette is explicit that the
+  # corrections "relate solely to the English spellings ... and shall not be
+  # construed as effecting any change in their names", so these are not renames in
+  # law and certainly not boundary changes - but they ARE dated legal substitutions
+  # of the exact strings this file stores, so they are recorded with their date
+  # rather than buried in an undated spelling table.
+  - {state: ODISHA, name: Anugul, new_name: Anugola, effective: 2026-06-22}
+  - {state: ODISHA, name: Balangir, new_name: Balangir, effective: 2026-06-22}
+  - {state: ODISHA, name: Baleshwar, new_name: Baleshwar, effective: 2026-06-22}
+  - {state: ODISHA, name: Bargarh, new_name: Baragada, effective: 2026-06-22}
+  - {state: ODISHA, name: Cuttack, new_name: Kataka, effective: 2026-06-22}
+  - {state: ODISHA, name: Deogarh, new_name: Debagada, effective: 2026-06-22}
+  - {state: ODISHA, name: Kandhamal, new_name: Kandhamala, effective: 2026-06-22}
+  - {state: ODISHA, name: Kendrapara, new_name: Kendrapada, effective: 2026-06-22}
+  - {state: ODISHA, name: Kendujhar, new_name: Kendujhar, effective: 2026-06-22}
+  - {state: ODISHA, name: Khordha, new_name: Khordha, effective: 2026-06-22}
+  - {state: ODISHA, name: Nayagarh, new_name: Nayagada, effective: 2026-06-22}
+  - {state: ODISHA, name: Sundargarh, new_name: Sundaragada, effective: 2026-06-22}
+
+renamed_defaults:
+  reason: >-
+    English spelling legally substituted by Odisha Gazette Extraordinary No. 2676,
+    22 June 2026. The gazette states the correction does not change the name itself,
+    and it does not change the boundary, so this district is answerable under either
+    spelling.
+  source: https://revenue.odisha.gov.in/sites/default/files/2026-06/2676-Gazette%20Notification_0.pdf
+
+# --- districts that exist today and have no polygon here ---------------------
+# Listed so that asking for one says "created after our boundary data" rather than
+# "no such place", which would be both unhelpful and untrue.
+
+missing:
+  - {state: LADAKH, name: Sham, dist_lgd: 797, created: 2026-04-27, parent: Leh Ladakh}
+  - {state: LADAKH, name: Changthang, dist_lgd: 798, created: 2026-04-27, parent: Leh Ladakh}
+  - {state: LADAKH, name: Nubra, dist_lgd: 799, created: 2026-04-27, parent: Leh Ladakh}
+  - {state: LADAKH, name: Zanskar, dist_lgd: 800, created: 2026-04-27, parent: Kargil}
+  - {state: LADAKH, name: Drass, dist_lgd: 801, created: 2026-04-27, parent: Kargil}
+  - {state: LADAKH, name: Sankoo, dist_lgd: 802, created: 2026-10-16, parent: Kargil}
+  - {state: DELHI, name: Outer North, dist_lgd: 794, created: 2025-12-25, parent: Delhi}
+  - {state: DELHI, name: Old Delhi, dist_lgd: 795, created: 2025-12-25, parent: Delhi}
+  - {state: DELHI, name: Central North, dist_lgd: 796, created: 2025-12-25, parent: Delhi}
+  - {state: MADHYA PRADESH, name: Mauganj, dist_lgd: 766, created: 2023-08-13, parent: Rewa}
+  - {state: MADHYA PRADESH, name: Maihar, dist_lgd: 784, created: 2023-10-05, parent: Satna}
+  - {state: MADHYA PRADESH, name: Pandhurna, dist_lgd: 785, created: 2023-10-05, parent: Chhindwara}
+  - {state: ARUNACHAL PRADESH, name: Keyi Panyor, dist_lgd: 786, created: 2024-11-25, parent: Lower Subansiri}
+  - {state: ARUNACHAL PRADESH, name: Bichom, dist_lgd: 787, created: 2025-01-10, parent: West Kameng}
+  - {state: NAGALAND, name: Meluri, dist_lgd: 788, created: 2024-11-02, parent: Phek}
+  - {state: GUJARAT, name: Vav-Tharad, dist_lgd: 789, created: 2025-09-24, parent: Banas Kantha}
+  - {state: ANDHRA PRADESH, name: Markapuram, dist_lgd: 790, created: 2025-12-30, parent: Prakasam}
+  - {state: ANDHRA PRADESH, name: Polavaram, dist_lgd: 791, created: 2025-12-30, parent: Alluri Sitharama Raju}
+  - {state: HARYANA, name: Hansi, dist_lgd: 792, created: 2025-12-19, parent: Hisar}
+  - {state: GOA, name: Kushavati, dist_lgd: 793, created: 2025-12-31, parent: South Goa}
+
+missing_reason_template: >-
+  {name} was created on {created} out of {parent}, after this boundary file was
+  made, so there is no polygon for it. The honest answer is this refusal, not a
+  statistic computed for its parent and labelled with its name.
 
 # Districts whose polygon covers territory India claims but does not administer.
-# A statistic for one would average terrain where IMERG and MERRA-2 are essentially
-# unvalidated, so these are never reported without saying so.
 unadministered:
   - state: JAMMU & KASHMIR
     name: Muzaffarabad
@@ -83,8 +331,7 @@ unadministered:
       Wholly within Pakistan-administered Kashmir, and the other half of the (1, 0)
       key collision.
 
-# Mandatory caveats attached to specific districts, by limitation code. These are
-# district-level counterparts to the product-level limitations in the registry.
+# Mandatory caveats attached to specific districts, by limitation code.
 caveats:
   - state: LADAKH
     name: Leh Ladakh
@@ -94,15 +341,14 @@ caveats:
       includes Aksai Chin, Gilgit-Baltistan and the Shaksgam Valley. A district mean
       would average terrain India does not administer, where satellite precipitation
       and reanalysis temperature are essentially unvalidated and where the orography
-      is extreme. Either caveat it or apply a separate administered-area mask - never
-      report it silently (ADR 0006).
+      is extreme. Refused separately as boundary_cut, but the caveat stands on its
+      own: it would apply even if the polygon were current.
   - state: LADAKH
     name: Kargil
     caveats: [boundary.leh_unadministered_extent]
     reason: >-
       Spans 75.38-77.56E and 32.86-34.75N, reaching the Line of Control in the north
-      west. Smaller than Leh's excursion but the same kind of problem, and the same
-      high-altitude unvalidated terrain.
+      west. The same high-altitude unvalidated terrain.
   - state: JAMMU & KASHMIR
     name: Muzaffarabad
     caveats: [boundary.leh_unadministered_extent]

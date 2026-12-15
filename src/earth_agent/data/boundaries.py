@@ -52,17 +52,21 @@ if TYPE_CHECKING:  # pragma: no cover - import only for type checkers
     from shapely.geometry.base import BaseGeometry
 
 __all__ = [
+    "BOUNDARY_ATTRIBUTION",
     "BOUNDARY_FILE",
     "BoundaryError",
     "District",
     "DistrictIndex",
     "DistrictStatus",
+    "PublicationMode",
     "build_index_rows",
     "geometry_hash",
     "get_district_index",
     "load_district_index",
     "load_geometries",
+    "may_publish",
     "normalise_name",
+    "require_publishable",
     "slugify",
 ]
 
@@ -87,26 +91,107 @@ class BoundaryError(ValueError):
 class DistrictStatus(StrEnum):
     """Whether this district can be answered for, and if not, why not.
 
-    Three of the four are refusals with different explanations, and the
-    difference matters to a user. "We never had this polygon" and "we have a
-    polygon that is now out of date" are not the same apology.
+    The three refusals are kept apart because the apology differs, and a user can
+    tell which one they are reading. "This district was abolished", "this
+    district still exists but we hold its old shape" and "this district was
+    created after our boundary data" are three different statements, and only the
+    second one is invisible to a check on names and codes.
     """
 
     #: Geometry matches a district that still exists as drawn. Answerable.
     AVAILABLE = "available"
-    #: The district was abolished, or its geometry changed, after the file's
-    #: vintage. We hold a polygon that no longer describes anything.
-    SUPERSEDED = "superseded"
-    #: Its state is known to have been reorganised but the affected districts
-    #: have not been enumerated yet, so this one cannot be cleared. P1-13.
-    SUSPECT = "suspect"
-    #: The district exists today but was created after the file's vintage, so
-    #: there is no polygon at all. Recorded so the refusal can name it.
+    #: Abolished since the file's vintage: the polygon describes nothing.
+    ABOLISHED = "abolished"
+    #: Still exists under the same name and LGD code, but territory was carved
+    #: out of it, so the polygon over-covers. The largest group, and the one a
+    #: code-level diff cannot find, because nothing about the key changed.
+    BOUNDARY_CUT = "boundary_cut"
+    #: The row itself is unsound, independently of any change: a key that belongs
+    #: to another state's district, or a Census unit LGD never carried.
+    KEY_DEFECT = "key_defect"
+    #: Known to exist today, with no polygon here at all.
     MISSING = "missing"
+    #: Its state is known to have changed but the affected districts have not been
+    #: enumerated. Unused since P1-13 enumerated them; kept because the next
+    #: reorganisation will need it before the enumeration catches up.
+    SUSPECT = "suspect"
 
     @property
     def answerable(self) -> bool:
         return self is DistrictStatus.AVAILABLE
+
+
+class PublicationMode(StrEnum):
+    """The three different things "publishing a boundary" can mean.
+
+    India's statutes do not treat these alike, and neither may we. Writing the
+    distinction into a document would not stop a later phase shipping the
+    polygons in an export, so it is written here, where a call site has to name
+    which one it is doing. See ADR 0012.
+    """
+
+    #: A number keyed to a district name. Not a map of India under the DST
+    #: Guidelines or the Criminal Law Amendment Act, and not regulated by either.
+    #: This is the product's main output, and it ships.
+    STATISTICS = "statistics"
+    #: A rendered map or web map. Squarely within DST Guidelines clause 8(xiii)
+    #: and CLA 1961 s.2(2). Permitted only from a source whose depiction and
+    #: licence are both settled, which the current layer's is not.
+    MAP = "map"
+    #: The polygons themselves, offered for download. What the Survey of India
+    #: Copyright Policy and the portal's cart terms actually speak against.
+    GEOMETRY = "geometry"
+    #: Holding geometry and computing with it. Expressly free under clause
+    #: 8(ii)(1): storage and processing need no approval at all.
+    INTERNAL = "internal"
+
+
+#: What each mode is permitted to do today, and why not where it is not. Flipping
+#: MAP or GEOMETRY to permitted is a decision with a paper trail behind it
+#: (ADR 0012), not a code change somebody makes while adding a feature.
+_PUBLICATION_RULES: dict[PublicationMode, str] = {
+    PublicationMode.STATISTICS: "",
+    PublicationMode.INTERNAL: "",
+    PublicationMode.MAP: (
+        "A map of India is governed by DST Guidelines clause 8(xiii) and the Criminal "
+        "Law Amendment Act 1961 s.2(2), which make Survey of India data the standard "
+        "for boundary depiction. The current layer is BharatMaps geometry attributed "
+        "to the Local Government Directory, and its licence chain is unproven. "
+        "See ADR 0012."
+    ),
+    PublicationMode.GEOMETRY: (
+        "The boundary polygons are not ours to redistribute. The Survey of India "
+        "Copyright Policy prohibits reproduction without written permission, and the "
+        "portal's cart terms include an undertaking not to resell the data. Serving "
+        "statistics computed FROM the geometry is a different act and is permitted. "
+        "See ADR 0012."
+    ),
+}
+
+
+def may_publish(mode: PublicationMode) -> str:
+    """Empty string when this is permitted today, or the reason it is not.
+
+    Returns a reason rather than raising, so a caller can surface it to a user as
+    an honest explanation instead of a stack trace.
+    """
+    return _PUBLICATION_RULES[mode]
+
+
+def require_publishable(mode: PublicationMode) -> None:
+    """Raise unless ``mode`` is permitted. For call sites that cannot continue."""
+    reason = may_publish(mode)
+    if reason:
+        raise BoundaryError(f"refusing to publish boundary data as {mode.value}: {reason}")
+
+
+#: Attribution accompanying any boundary-derived figure or map, under every
+#: reading of the terms. It costs nothing and is required on all of them.
+BOUNDARY_ATTRIBUTION = (
+    "District boundaries: LGD_Districts (ramSeraph/indian_admin_boundaries, CC0 1.0), "
+    "derived from the Local Government Directory. Vintage approximately 2023-07; "
+    "districts changed since then are refused rather than approximated."
+)
 
 
 _DIACRITIC_RE = re.compile(r"[̀-ͯ]")
@@ -205,6 +290,12 @@ class District:
     caveats: tuple[str, ...] = ()
     #: False when India does not administer the territory the polygon covers.
     administered: bool = True
+    #: The district's current official name, when it has been renamed since the
+    #: file was made. A rename changes no geometry, so a renamed district stays
+    #: answerable and simply says so.
+    current_name: str = ""
+    #: When that rename took effect.
+    renamed_on: str = ""
 
     @property
     def lat_span(self) -> float:
@@ -216,8 +307,12 @@ class District:
 
     @property
     def label(self) -> str:
-        """How this district is named to a user."""
-        return f"{self.name}, {self.state}"
+        """How this district is named to a user: its current name, where it has one."""
+        return f"{self.current_name or self.name}, {self.state}"
+
+    @property
+    def was_renamed(self) -> bool:
+        return bool(self.current_name) and self.current_name != self.name
 
 
 def _title_state(raw: str) -> str:
@@ -351,30 +446,79 @@ def _load_aliases(path: Path) -> dict[str, str]:
 
 @dataclass(frozen=True, slots=True)
 class _Change:
+    """What the change table says about one district."""
+
     status: DistrictStatus
     reason: str
+    current_name: str = ""
+    renamed_on: str = ""
+
+
+def _fill(template: str, entry: dict) -> str:
+    try:
+        return template.format(**entry)
+    except (KeyError, IndexError):
+        return template
 
 
 def _load_changes(path: Path) -> tuple[dict[str, _Change], list[District], dict]:
-    """Post-vintage changes: what is superseded, what is suspect, what is missing."""
+    """Post-vintage changes, in the four kinds the refusal messages distinguish."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     by_id: dict[str, _Change] = {}
 
-    for entry in raw.get("superseded", []):
-        key = make_district_id(entry["state"], entry["name"])
-        by_id[key] = _Change(DistrictStatus.SUPERSEDED, entry["reason"])
+    def key(entry: dict) -> str:
+        return make_district_id(entry["state"], entry["name"])
+
+    abolished_defaults = raw.get("abolished_defaults") or {}
+    for entry in raw.get("abolished", []):
+        reason = entry.get("reason") or abolished_defaults.get("reason", "")
+        authority = entry.get("authority") or abolished_defaults.get("authority", "")
+        by_id[key(entry)] = _Change(
+            DistrictStatus.ABOLISHED,
+            f"{reason} Abolished {entry['effective']}. {authority}".strip(),
+        )
+
+    cut_reasons = raw.get("boundary_cut_reasons") or {}
+    for entry in raw.get("boundary_cut", []):
+        district_id = key(entry)
+        # Most specific first: the district, then its state, then a generic line.
+        reason = (
+            entry.get("reason")
+            or cut_reasons.get(district_id)
+            or cut_reasons.get(district_id.split("/", 1)[0])
+            or (
+                "Territory was carved out of this district after the boundary file "
+                "was made, so the polygon stored here covers more ground than the "
+                "district does today."
+            )
+        )
+        by_id[district_id] = _Change(DistrictStatus.BOUNDARY_CUT, reason)
+
+    for entry in raw.get("key_defect", []):
+        by_id[key(entry)] = _Change(DistrictStatus.KEY_DEFECT, entry["reason"])
+
+    for entry in raw.get("renamed", []):
+        district_id = key(entry)
+        # A rename changes no geometry, so it must not override a real refusal.
+        if district_id in by_id:
+            continue
+        by_id[district_id] = _Change(
+            DistrictStatus.AVAILABLE,
+            "",
+            current_name=entry.get("new_name", ""),
+            renamed_on=str(entry.get("effective", "")),
+        )
 
     for entry in raw.get("suspect_states", []):
-        # Recorded per state rather than per district, because the whole point
-        # is that we cannot yet say which districts in it were affected.
         by_id[f"state:{slugify(entry['state'])}"] = _Change(DistrictStatus.SUSPECT, entry["reason"])
 
+    template = raw.get("missing_reason_template", "")
     missing: list[District] = []
     for entry in raw.get("missing", []):
         state_raw = entry["state"]
         missing.append(
             District(
-                district_id=make_district_id(state_raw, entry["name"]),
+                district_id=key(entry),
                 name=entry["name"],
                 state=_title_state(state_raw),
                 state_raw=state_raw,
@@ -387,7 +531,7 @@ def _load_changes(path: Path) -> tuple[dict[str, _Change], list[District], dict]
                 bbox=(0.0, 0.0, 0.0, 0.0),
                 area_deg2=0.0,
                 status=DistrictStatus.MISSING,
-                status_reason=entry["reason"],
+                status_reason=entry.get("reason") or _fill(template, entry),
             )
         )
     return by_id, missing, raw
@@ -541,11 +685,25 @@ def load_district_index(
                     status_reason=change.reason if change else "",
                     caveats=caveats_by_id.get(district_id, ()),
                     administered=district_id not in unadministered,
+                    current_name=change.current_name if change else "",
+                    renamed_on=change.renamed_on if change else "",
                 )
             )
 
     if not districts:
         raise BoundaryError(f"district index at {index_path} is empty")
+
+    # A district's CURRENT official name is aliased automatically from the change
+    # table rather than copied into the alias file. Copying would mean two places
+    # to update and one of them eventually forgotten - and the failure would be
+    # silent: a user asking for "Sribhumi" would be told no such district exists,
+    # when we hold its polygon and it is perfectly answerable.
+    for district in districts:
+        if not district.was_renamed:
+            continue
+        alias = normalise_name(district.current_name)
+        if alias not in aliases:
+            aliases[alias] = district.district_id
 
     # An alias or a change entry naming a district that does not exist is dead
     # weight at best and a silent refusal that never fires at worst, so both are

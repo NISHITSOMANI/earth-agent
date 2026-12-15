@@ -23,6 +23,8 @@ failing.
 | [0008](0008-hosting-and-commercial-posture.md) | Non-commercial v1 on free tiers; deterministic parser in production | Accepted | Independently confirmed by 0007: no free tier can host a model, and the model is not good enough anyway. |
 | [0009](0009-project-naming.md) | `earth-agent` as the working name | Accepted | Every distinctive candidate was contested. Real brand clearance deferred to P7-05, with an attorney. |
 | [0010](0010-langgraph-orchestration-and-deferred-rag.md) | LangGraph in Phase 3; RAG deferred to v1.1 | Accepted | Adopted where each earns its place, and bounded: **no number may pass through a model, chain, graph node or retrieval**. |
+| [0011](0011-district-currency-and-the-four-refusals.md) | District currency: four kinds of refusal | **Amends 0006** | Enumerated every post-2023 district change against LGD's own list. Found that Delhi — 11 districts, reorganised into 13 — was being answered for, and that Ladakh has **eight** districts, not seven. |
+| [0012](0012-boundary-licence-and-what-may-be-published.md) | Boundary licence, and the three meanings of "publish" | **Amends 0006** | Survey of India does publish free district boundaries, but coarser and no more current, and commercial use is unconfirmed. Statistics are not maps: only the map is regulated. |
 
 ## The two that changed the product
 
@@ -52,8 +54,9 @@ on arithmetic and keyword matching.
 
 | Question | Where | Needed by |
 |---|---|---|
-| Boundary licence chain: Survey of India conformance, and whether the CC0 claim holds for geometry scraped from BharatMaps | 0006 | P1-13 |
-| Geometry for districts created after the file's 2023 vintage | 0006 | P1-13 |
+| Written answer from Survey of India on commercial redistribution of OVSF/1M/7 | 0012 | before the map feature, and before any commercial posture |
+| A hand download of SoI's OVSF/1M/7 (free, but captcha-gated, so a person must click it) | 0012 | geometry cross-check |
+| Inter-state boundary alterations — the Assam–Arunachal agreement of 2023-04-20 is not enumerated | 0011 | unscheduled |
 | Whether to drop the Earthdata dependency for a credential-free source (CHIRPS, IMD) | 0004 | P1-12 |
 | Vercel Python cold-start time, undocumented anywhere | 0008 | P4-12 |
 | Final consumer brand, cleared properly | 0009 | P7-05 |

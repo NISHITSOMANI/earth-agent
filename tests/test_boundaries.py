@@ -34,8 +34,11 @@ from earth_agent.data.boundaries import (
     vintage_age_days,
 )
 
-EXPECTED_DISTRICTS = 785
+EXPECTED_DISTRICTS = 785  # rows in the boundary file
+EXPECTED_MISSING = 20  # districts LGD carries that the file has no polygon for
+EXPECTED_ANSWERABLE = 736
 EXPECTED_STATES = 36
+LGD_TOTAL = 790  # LGD's published total, read 2026-12-15
 
 boundary_file = pytest.mark.skipif(
     not default_boundary_path().is_file(),
@@ -52,8 +55,30 @@ def index():
 
 
 def test_the_index_loads_every_row(index):
-    assert len(index) == EXPECTED_DISTRICTS
+    """785 rows from the file, plus the 20 districts LGD carries that it has no
+    polygon for - which are in the index precisely so that asking for one says
+    "created after our boundary data" rather than "no such place"."""
+    assert len(index) == EXPECTED_DISTRICTS + EXPECTED_MISSING
+    assert sum(1 for d in index if d.status is DistrictStatus.MISSING) == EXPECTED_MISSING
     assert len(index.states) == EXPECTED_STATES
+
+
+def test_the_counts_reconcile_with_what_lgd_publishes(index):
+    """785 file rows, minus the 2 non-LGD PoK rows, minus the 13 rows LGD does
+    not carry, plus the 20 districts we lack, is 790 - which is what LGD
+    published on 2026-12-15. If this stops holding, something was mis-enumerated."""
+    from_file = [d for d in index if d.status is not DistrictStatus.MISSING]
+    assert len(from_file) == EXPECTED_DISTRICTS
+
+    not_lgd = sum(1 for d in from_file if not d.administered)
+    assert not_lgd == 2  # Muzaffarabad and Mirpur, both dist_lgd = 0
+
+    dropped = sum(
+        1 for d in from_file if d.status in (DistrictStatus.ABOLISHED, DistrictStatus.KEY_DEFECT)
+    )
+    assert dropped == 13
+
+    assert EXPECTED_DISTRICTS - not_lgd - dropped + EXPECTED_MISSING == LGD_TOTAL
 
 
 def test_the_index_is_cached():
@@ -233,7 +258,8 @@ def test_lookup_returns_an_empty_tuple_rather_than_raising(index):
 
 def test_in_state_returns_every_district(index):
     assert len(index.in_state("Kerala")) == 14
-    assert len(index.in_state("DELHI")) == 11
+    # 11 from the file plus the 3 created in the 2025 reorganisation.
+    assert len(index.in_state("DELHI")) == 14
 
 
 def test_normalisation_folds_the_cases_it_is_meant_to():
@@ -247,31 +273,134 @@ def test_normalisation_folds_the_cases_it_is_meant_to():
 # --- post-vintage changes are refused, not approximated ----------------------
 
 
-def test_ladakh_and_rajasthan_are_refused(index):
-    """ADR 0006. Ladakh went from 2 districts to 7 in April 2026; Rajasthan lost
-    nine in December 2024. We hold neither set of polygons."""
-    for state in ("Ladakh", "Rajasthan"):
-        districts = index.in_state(state)
-        assert districts
-        for district in districts:
-            assert district.status is DistrictStatus.SUSPECT, district.district_id
-            assert not district.status.answerable
-            assert district.status_reason
+def test_delhi_is_refused_whole(index):
+    """Delhi was reorganised from 11 districts to 13 on 2025-12-25, and the
+    order maps nine "erstwhile districts" onto the new ones. Not one Delhi
+    polygon in the file is current.
+
+    This test exists because the first version of the change table ANSWERED for
+    all eleven: it refused Rajasthan and Ladakh, which were the two states Phase 0
+    happened to name, and never asked what else had changed."""
+    from_file = [d for d in index.in_state("Delhi") if d.status is not DistrictStatus.MISSING]
+    assert len(from_file) == 11
+    assert not any(d.status.answerable for d in from_file)
+    assert index.resolve("Shahdara").status is DistrictStatus.ABOLISHED
+    assert index.resolve("Central Delhi").status is DistrictStatus.BOUNDARY_CUT
 
 
-def test_a_refused_district_explains_itself(index):
-    leh = index.resolve("Leh")
-    assert not leh.status.answerable
-    assert "2026-04-29" in leh.status_reason
-    assert "Rajasthan" in index.resolve("Jaipur").status_reason
+def test_the_nine_abolished_rajasthan_districts_are_refused(index):
+    abolished = [d for d in index.in_state("Rajasthan") if d.status is DistrictStatus.ABOLISHED]
+    assert sorted(d.name for d in abolished) == [
+        "Anoopgarh",
+        "Dudu",
+        "Gangapurcity",
+        "Jaipur Gramin",
+        "Jodhpur Gramin",
+        "Kekri",
+        "Neem Ka Thana",
+        "Sanchor",
+        "Shahpura",
+    ]
+    for district in abolished:
+        assert "2024-12-29" in district.status_reason, "the gazette date, not the cabinet date"
+
+
+def test_the_twelve_rajasthan_districts_that_absorbed_them_are_also_refused(index):
+    """The group a naive diff misses entirely: same name, same LGD code, larger
+    territory. Nothing about the key changed."""
+    cut = [d for d in index.in_state("Rajasthan") if d.status is DistrictStatus.BOUNDARY_CUT]
+    assert len(cut) == 12
+    assert "Jaipur" in {d.name for d in cut}
+
+
+def test_rajasthan_districts_that_never_changed_are_answerable_again(index):
+    """The first change table refused all 50 because the changes had not been
+    enumerated. 29 of them never changed, and refusing them was a cost paid for
+    nothing."""
+    answerable = [d for d in index.in_state("Rajasthan") if d.status.answerable]
+    assert len(answerable) == 29
+    assert index.resolve("Udaipur", state="Rajasthan").status.answerable
+    assert index.resolve("Barmer").status.answerable
+
+
+def test_ladakh_has_eight_districts_not_the_seven_phase_0_recorded(index):
+    """Sankoo was notified 2026-10-16, after Phase 0 was written. ADR 0006 says
+    seven; it is eight."""
+    ladakh = index.in_state("Ladakh")
+    assert len(ladakh) == 8
+    assert index.resolve("Sankoo").status is DistrictStatus.MISSING
+    for name in ("Leh", "Kargil"):
+        assert index.resolve(name).status is DistrictStatus.BOUNDARY_CUT
+
+
+def test_a_refused_district_explains_itself_in_its_own_terms(index):
+    """Four refusals, four different statements. "Abolished", "we hold the old
+    shape" and "created after our data" are not interchangeable apologies."""
+    cases = {
+        "Shahdara": (DistrictStatus.ABOLISHED, "dissolved"),
+        "Leh": (DistrictStatus.BOUNDARY_CUT, "carved out"),
+        "Nubra": (DistrictStatus.MISSING, "no polygon"),
+        "Mahe": (DistrictStatus.KEY_DEFECT, "LGD district"),
+    }
+    for name, (status, phrase) in cases.items():
+        district = index.resolve(name)
+        assert district.status is status, name
+        assert not district.status.answerable
+        assert phrase in district.status_reason, f"{name}: {district.status_reason}"
+
+
+def test_the_itanagar_row_is_refused_for_its_key_not_for_a_change(index):
+    """Its dist_lgd is 766, which LGD assigns to Mauganj in Madhya Pradesh. A key
+    that collides with another state's district cannot be trusted in a join."""
+    itanagar = index.resolve("Itanagar capital complex")
+    assert itanagar.status is DistrictStatus.KEY_DEFECT
+    assert itanagar.dist_lgd == 766
+    mauganj = index.resolve("Mauganj")
+    assert mauganj.dist_lgd == 766
+    assert mauganj.state == "Madhya Pradesh"
+
+
+def test_a_district_created_after_the_file_says_so_rather_than_not_existing(index):
+    for name in ("Hansi", "Kushavati", "Maihar", "Vav-Tharad", "Meluri", "Old Delhi"):
+        district = index.resolve(name)
+        assert district.status is DistrictStatus.MISSING
+        assert "no polygon" in district.status_reason
+        assert district.geometry_hash == ""
+
+
+def test_a_rename_does_not_make_a_district_unanswerable(index):
+    """A rename changes no geometry. Refusing one would be refusing a question
+    we can answer perfectly well."""
+    for typed, expected in [
+        ("Sribhumi", "assam/karimganj"),
+        ("Dharashiv", "maharashtra/osmanabad"),
+        ("Chhatrapati Sambhajinagar", "maharashtra/aurangabad"),
+        ("Ahilyanagar", "maharashtra/ahmednagar"),
+        ("Bengaluru South", "karnataka/ramanagara"),
+    ]:
+        district = index.resolve(typed)
+        assert district.district_id == expected
+        assert district.status.answerable
+        assert district.was_renamed
+        assert district.label.startswith(district.current_name)
+
+
+def test_the_odisha_spelling_substitutions_are_dated_not_undated(index):
+    """Odisha legally substituted twelve district spellings on 2026-06-22. The
+    gazette says it changes no name and it changes no boundary, so these stay
+    answerable - but they are recorded with their date rather than buried in an
+    undated spelling table."""
+    cuttack = index.resolve("Kataka")
+    assert cuttack.district_id == "odisha/cuttack"
+    assert cuttack.status.answerable
+    assert cuttack.renamed_on == "2026-06-22"
+    assert index.resolve("Anugola").district_id == "odisha/anugul"
 
 
 def test_most_districts_are_still_answerable(index):
-    """Refusing two whole states is a visible cost, and it should stay visible:
-    if this number collapses, something has gone wrong with the change table."""
     answerable = index.answerable
-    assert len(answerable) == len(index) - 52  # 50 Rajasthan + 2 Ladakh
-    assert len(answerable) / len(index) > 0.9
+    assert len(answerable) == EXPECTED_ANSWERABLE
+    assert len(answerable) / EXPECTED_DISTRICTS > 0.9
 
 
 def test_an_unchanged_district_is_answerable(index):
@@ -281,11 +410,9 @@ def test_an_unchanged_district_is_answerable(index):
     assert surat.status_reason == ""
 
 
-def test_the_change_table_declares_its_own_incompleteness(index):
-    """`completeness: partial` is the current state of knowledge, not an
-    oversight. When P1-13 enumerates the changes this becomes 'complete' and
-    this test is updated deliberately."""
-    assert index.vintage["completeness"] == "partial"
+def test_the_change_table_says_it_has_been_enumerated(index):
+    """It said `partial` until P1-13 enumerated the changes against LGD."""
+    assert index.vintage["completeness"] == "enumerated"
     assert index.vintage["completed_by"] == "P1-13"
 
 
@@ -401,12 +528,39 @@ def test_an_alias_pointing_nowhere_is_rejected(tmp_path):
 
 def test_the_change_table_names_its_evidence():
     raw = yaml.safe_load(CHANGES_PATH.read_text(encoding="utf-8"))
-    for entry in raw["suspect_states"]:
-        assert entry["reason"] and entry["evidence"]
+    for entry in raw["abolished"]:
+        assert entry.get("effective"), entry["name"]
+    for entry in raw["missing"]:
+        assert entry.get("created") and entry.get("parent"), entry["name"]
+    for entry in raw["key_defect"]:
+        assert entry["reason"] and entry["source"]
+    assert raw["authority"].startswith("https://lgdirectory.gov.in")
     assert raw["licence"] == "CC0 1.0"
-    assert "UNPROVEN" in raw["licence_note"], (
-        "the licence chain is not proven; ADR 0006 forbids a commercial claim resting on it"
-    )
+
+
+def test_the_change_table_records_what_it_still_cannot_see():
+    """Inter-state boundary alterations are not enumerated, and the file says so
+    rather than implying the list is exhaustive."""
+    raw = yaml.safe_load(CHANGES_PATH.read_text(encoding="utf-8"))
+    assert raw["open_questions"]
+    assert any("Assam-Arunachal" in q for q in raw["open_questions"])
+
+
+def test_boundary_cut_is_the_largest_refusal_group(index):
+    """And the point of saying so: these are the ones no check on names or codes
+    can find, because nothing about the key changed."""
+    counts = {status: sum(1 for d in index if d.status is status) for status in DistrictStatus}
+    assert counts[DistrictStatus.BOUNDARY_CUT] == 36
+    assert counts[DistrictStatus.BOUNDARY_CUT] > counts[DistrictStatus.ABOLISHED]
+    assert counts[DistrictStatus.ABOLISHED] == 10
+    assert counts[DistrictStatus.KEY_DEFECT] == 3
+
+
+def test_the_licence_chain_is_still_recorded_as_unproven():
+    """ADR 0006 forbids a commercial claim resting on this layer, and P1-13 found
+    Survey of India's own terms to be worse, not better. See ADR 0012."""
+    raw = yaml.safe_load(CHANGES_PATH.read_text(encoding="utf-8"))
+    assert "UNPROVEN" in raw["licence_note"]
 
 
 def test_a_missing_index_file_says_how_to_rebuild_it(tmp_path):
@@ -424,3 +578,50 @@ def test_a_district_knows_its_own_extent(index):
     assert 0.5 < surat.lat_span < 1.5
     assert 0.5 < surat.lon_span < 1.5
     assert isinstance(surat, District)
+
+
+# --- what "publishing a boundary" is allowed to mean -------------------------
+
+
+def test_statistics_may_be_published_and_geometry_may_not():
+    """ADR 0012. India's statutes do not treat these alike: a table of numbers
+    keyed to district names is not a map of India, and the polygons are not ours
+    to redistribute. This lives in code because a document would not stop a later
+    phase shipping the polygons in an export."""
+    from earth_agent.data.boundaries import PublicationMode, may_publish
+
+    assert may_publish(PublicationMode.STATISTICS) == ""
+    assert may_publish(PublicationMode.INTERNAL) == ""
+    assert may_publish(PublicationMode.MAP)
+    assert may_publish(PublicationMode.GEOMETRY)
+
+
+def test_a_refused_publication_mode_explains_itself_rather_than_crashing():
+    from earth_agent.data.boundaries import (
+        PublicationMode,
+        may_publish,
+        require_publishable,
+    )
+
+    assert "ADR 0012" in may_publish(PublicationMode.MAP)
+    assert "Survey of India" in may_publish(PublicationMode.GEOMETRY)
+    require_publishable(PublicationMode.STATISTICS)  # does not raise
+    with pytest.raises(BoundaryError, match="refusing to publish"):
+        require_publishable(PublicationMode.GEOMETRY)
+
+
+def test_every_publication_mode_has_a_rule():
+    """A mode added without a rule would raise KeyError at a call site rather
+    than making a decision."""
+    from earth_agent.data.boundaries import PublicationMode, may_publish
+
+    for mode in PublicationMode:
+        may_publish(mode)
+
+
+def test_the_attribution_names_the_source_and_the_vintage():
+    from earth_agent.data.boundaries import BOUNDARY_ATTRIBUTION
+
+    assert "LGD_Districts" in BOUNDARY_ATTRIBUTION
+    assert "CC0" in BOUNDARY_ATTRIBUTION
+    assert "2023" in BOUNDARY_ATTRIBUTION
