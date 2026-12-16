@@ -67,6 +67,7 @@ already computes per day, for exactly this reason.
 
 from __future__ import annotations
 
+import datetime as dt
 import math
 from dataclasses import dataclass
 
@@ -115,6 +116,13 @@ class BaselineWindow:
     value: float | None
     coverage: Coverage
     version_tokens: tuple[str, ...]
+    #: The window's own daily values, display units - same shape as
+    #: :data:`~earth_agent.engine.analysis.AnalysisResult.series`, so the
+    #: verifier can scan a baseline year for a fill-value leak or a
+    #: physical-bound violation exactly as it scans the query period. Without
+    #: this, a corrupted day inside a baseline year would be summed straight
+    #: into the normal with nothing to check it against (found by review).
+    series: tuple[tuple[dt.date, float | None], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,6 +292,9 @@ def analyse_anomaly(spec: QuerySpec, region: ResolvedRegion, source: Source) -> 
                 value=to_display_level(native, conversion),
                 coverage=coverage,
                 version_tokens=tuple(sorted({t for d in window_series for t in d.version_tokens})),
+                series=tuple(
+                    (d.date, to_display_level(d.value, conversion)) for d in window_series
+                ),
             )
         )
     if short:

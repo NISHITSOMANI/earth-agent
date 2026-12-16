@@ -118,6 +118,14 @@ class Coverage:
     #: cell must be able to say so.
     n_cells: int
     n_districts: int
+    #: Mean of every day's weight fraction over the WHOLE period, missing days
+    #: counted as 0 - an area-time-weighted coverage measure, not just a count
+    #: of days with any data. A day present at 1% of the region's weight counts
+    #: as 1% of a day here, not as a whole day the way ``fraction`` counts it.
+    #: Found by review (P2-07): a day-count measure alone cannot tell "half the
+    #: days are missing" apart from "every day is 1% covered" even though the
+    #: second is the worse answer.
+    mean_weight_fraction: float
 
     @property
     def complete(self) -> bool:
@@ -250,6 +258,9 @@ def coverage_of(series: Sequence[DayValue], n_districts: int) -> Coverage:
         min_weight_fraction=min((d.weight_fraction for d in present), default=None),
         n_cells=max((d.n_cells for d in series), default=0),
         n_districts=n_districts,
+        mean_weight_fraction=(math.fsum(d.weight_fraction for d in series) / len(series))
+        if series
+        else 0.0,
     )
 
 
