@@ -40,11 +40,14 @@ __all__ = [
     "StoreStats",
     "build_store",
     "day_table_path",
+    "district_weights_path",
     "fact_table_path",
     "open_store",
+    "read_district_weights",
     "read_metadata",
     "store_root",
     "store_size",
+    "write_district_weights",
 ]
 
 #: Bumped when the fact table's columns change. A store written under an older
@@ -410,3 +413,106 @@ def open_store(short_name: str, variable: str):
     if days.is_file():
         connection.execute(f"CREATE VIEW days AS SELECT * FROM read_parquet('{days!s}')")
     return connection
+
+
+def district_weights_path(product: str) -> Path:
+    """Each district's total zonal weight on this product's grid (task P2-03)."""
+    return store_root() / product / "district_weights.parquet"
+
+
+def write_district_weights(short_name: str) -> Path:
+    """Export each district's total weight from the zonal weight cache.
+
+    A state's daily value is the mean over the union of its districts. Because
+    districts do not overlap, that is exactly the weighted mean of the district
+    values, each weighted by the district's total weight (the sum of
+    ``intersection_area x cos(latitude)`` over its cells) times the fraction of
+    that weight that had data that day. The total lives in the weight cache,
+    which is a build artefact the live service never sees, so it is exported
+    here, next to the store it belongs to: 736 rows, a few kilobytes.
+
+    The cache is matched on the geometry hashes of the districts the store was
+    built from, in the same order, so a boundary revision cannot pair new
+    polygons with old weights.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from earth_agent.config import get_settings
+    from earth_agent.data.boundaries import get_district_index
+    from earth_agent.data.zonal import WeightMatrix
+
+    index = get_district_index()
+    districts = [d for d in index.answerable if d.geometry_hash]
+    hashes = tuple(d.geometry_hash for d in districts)
+
+    matches = []
+    for path in sorted((get_settings().derived_dir / "weights").glob(f"{short_name}_*.npz")):
+        candidate = WeightMatrix.load(path)
+        if candidate.geometry_hashes == hashes:
+            matches.append(candidate)
+    if not matches:
+        raise StoreError(
+            f"no cached weights for {short_name} match the current district index; "
+            f"rebuild the store with tools/build_store.py --product {short_name}"
+        )
+    shapes = {m.shape for m in matches}
+    if len(shapes) > 1:
+        raise StoreError(f"{short_name} has weight caches for several grids {sorted(shapes)}")
+    weights = matches[0]
+
+    totals = [
+        float(weights.weights[weights.indptr[i] : weights.indptr[i + 1]].sum())
+        for i in range(weights.n_districts)
+    ]
+    table = pa.table(
+        {
+            "district_id": pa.array(weights.district_ids),
+            "total_weight": pa.array(totals, type=pa.float64()),
+            "n_cells": pa.array(np.diff(weights.indptr).astype("int32"), type=pa.int32()),
+            "geometry_hash": pa.array(weights.geometry_hashes),
+        }
+    ).replace_schema_metadata(
+        {
+            b"earth_agent": json.dumps(
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "short_name": short_name,
+                    "grid_shape": list(weights.shape),
+                    "weight": "sum of intersection_area_deg2 * cos(cell centre latitude)",
+                    "produced_by": "earth_agent.data.store.write_district_weights (P2-03)",
+                },
+                sort_keys=True,
+            ).encode()
+        }
+    )
+    path = district_weights_path(short_name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".parquet.tmp")
+    pq.write_table(table, temporary, compression="zstd")
+    temporary.replace(path)
+    return path
+
+
+def read_district_weights(short_name: str, root: Path | None = None) -> dict[str, float]:
+    """``{district_id: total_weight}`` as exported by :func:`write_district_weights`."""
+    import pyarrow.parquet as pq
+
+    path = (
+        (root / short_name / "district_weights.parquet")
+        if root
+        else district_weights_path(short_name)
+    )
+    if not path.is_file():
+        raise StoreError(
+            f"{path} is missing; export it with tools/build_store.py --product {short_name} "
+            "--weights-only"
+        )
+    table = pq.read_table(path, columns=["district_id", "total_weight"])
+    return dict(
+        zip(
+            table.column("district_id").to_pylist(),
+            table.column("total_weight").to_pylist(),
+            strict=True,
+        )
+    )

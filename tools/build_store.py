@@ -4,6 +4,7 @@
     python tools/build_store.py --product GPM_3IMERGDL --variable precipitation
     python tools/build_store.py --product GPM_3IMERGDL --variable precipitation --years 2024 2025
     python tools/build_store.py --size
+    python tools/build_store.py --product M2SDNXSLV --weights-only
 
 This is the step between "we have the India window on disk" and "the product can
 answer a question". It applies the cached zonal weights to every ingested day and
@@ -32,6 +33,7 @@ from earth_agent.data.store import (
     read_metadata,
     store_root,
     store_size,
+    write_district_weights,
 )
 
 #: Vercel's function bundle limit, which the store has to fit inside along with
@@ -69,10 +71,22 @@ def main() -> int:
     parser.add_argument("--variable", default="precipitation")
     parser.add_argument("--years", type=int, nargs="*", default=None)
     parser.add_argument("--size", action="store_true", help="report store size and exit")
+    parser.add_argument(
+        "--weights-only",
+        action="store_true",
+        help="export each district's total zonal weight (needed for state answers) and exit",
+    )
     args = parser.parse_args()
 
     if args.size:
         return report_size()
+    if args.weights_only:
+        try:
+            print(f"wrote {write_district_weights(args.product)}")
+        except StoreError as exc:
+            print(f"ERROR: {exc}")
+            return 1
+        return 0
 
     print(f"=== building {args.product} / {args.variable} ===")
     started = time.time()
@@ -89,7 +103,12 @@ def main() -> int:
         print(f"ERROR: {exc}")
         return 1
 
+    # Exported on every build, so a state answer can never pair this build's
+    # district values with an older build's weights.
+    weights_path = write_district_weights(args.product)
+
     print(f"\n{stats.report()}")
+    print(f"  district weights {weights_path.name}")
     print(f"  built in         {(time.time() - started) / 60:.1f} min")
 
     sample = fact_table_path(args.product, args.variable, stats.years[0])

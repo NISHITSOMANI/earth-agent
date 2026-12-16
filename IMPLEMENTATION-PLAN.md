@@ -180,8 +180,8 @@ Task line format (used by the issue script):
 
 - [x] **P2-01** | engine | Query spec: JSON schema for variable, region, period, operation, run policy | 1.5d | P1-01 | Schema + validator + 20 valid/invalid examples tested
 - [x] **P2-02** | engine | Region resolver: district/state names, fuzzy matching, ambiguity handling | 2d | P1-04 | Ambiguous names return a clarification request, not a guess
-- [ ] **P2-03** | engine | Analysis tools: total, mean, time series | 2d | P2-01, P1-06 | Unit tests against known values
-- [ ] **P2-04** | engine | Anomaly vs climatology: absolute, percent and percentile | 2d | P2-03, P1-07 | Reproduces P0-05 ground truth exactly
+- [x] **P2-03** | engine | Analysis tools: total, mean, time series | 2d | P2-01, P1-06 | Unit tests against known values
+- [x] **P2-04** | engine | Anomaly vs climatology: absolute, percent and percentile | 2d | P2-03, P1-07 | Reproduces P0-05 ground truth exactly
 - [ ] **P2-07** | engine | Verifier: units, physical bounds, fill values, coverage gaps, provisional-vs-final bias caveat, confidence level | 3d | P2-03 | Seeded bad inputs are each caught with the right message
 - [ ] **P2-08** | engine | Provenance and citation builder: short name, version, DOI, run type, cut-off date, BibTeX/APA | 2d | P1-01, P1-06 | Output validated against CMR metadata for each product
 - [ ] **P2-09** | engine | Notebook/script exporter from templates | 3d | P2-03, P2-08 | A test executes the exported notebook and matches the original number exactly
