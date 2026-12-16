@@ -18,13 +18,19 @@ import datetime as dt
 from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
 from pydantic import ValidationError
 
-from earth_agent.agent.schema import Variable
 from earth_agent.config import get_settings
 from earth_agent.registry.schema import Latency, Limitation, Product, Severity
+
+if TYPE_CHECKING:  # pragma: no cover
+    # The registry sits below the engine, so it imports the engine's vocabulary
+    # only where it is used, never at module level. It used to import this from
+    # earth_agent.agent, which made the data layer depend on the agent layer.
+    from earth_agent.engine.spec import Variable
 
 __all__ = ["Registry", "RegistryError", "get_registry", "load_registry"]
 
@@ -155,6 +161,10 @@ def _check_across_products(products: dict[str, Product]) -> None:
                 f"{served!r} is claimed as a default by {owners}; exactly one product may be "
                 "the default source, or the engine would pick one silently"
             )
+
+    # Imported here, not at module level: the registry sits below the engine,
+    # and the engine's spec reads the registry lazily for the same reason.
+    from earth_agent.engine.spec import Variable
 
     for variable in Variable:
         if variable.value not in claimed:

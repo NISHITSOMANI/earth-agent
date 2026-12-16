@@ -60,12 +60,12 @@ class TestWellFormed:
 
 class TestDateRules:
     def test_end_before_start_is_rejected(self):
-        with pytest.raises(ValidationError, match="precedes start_date"):
+        with pytest.raises(ValidationError, match="period_reversed"):
             make(start_date="2024-09-30", end_date="2024-06-01")
 
     def test_rainfall_before_1998_is_rejected(self):
         """IMERG Late begins 1998-01-01."""
-        with pytest.raises(ValidationError, match="record start"):
+        with pytest.raises(ValidationError, match="before_record_start"):
             make(start_date="1995-06-01", end_date="1995-09-30")
 
     def test_temperature_reaches_back_further_than_rainfall(self):
@@ -82,7 +82,7 @@ class TestDateRules:
         )
         assert q.start_date == dt.date(1985, 1, 1)
 
-        with pytest.raises(ValidationError, match="record start"):
+        with pytest.raises(ValidationError, match="before_record_start"):
             make(
                 variable="temperature_mean",
                 start_date="1979-01-01",
@@ -100,7 +100,7 @@ class TestDateRules:
             baseline="1994-2023",
         )
 
-        with pytest.raises(ValidationError, match="before the precipitation record"):
+        with pytest.raises(ValidationError, match="baseline_outside_record"):
             make(operation="anomaly", baseline="1994-2023")
 
     def test_a_single_day_is_allowed(self):
@@ -144,7 +144,7 @@ class TestBaselineRules:
             make(operation="anomaly", baseline="last 10 years")
 
     def test_baseline_starting_before_the_record_is_rejected(self):
-        with pytest.raises(ValidationError, match="before the precipitation record"):
+        with pytest.raises(ValidationError, match="baseline_outside_record"):
             make(operation="anomaly", baseline="1990-2023")
 
 

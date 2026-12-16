@@ -165,7 +165,7 @@ class ProductVariable(BaseModel):
     query_variable: str | None = Field(
         default=None,
         description=(
-            "The earth_agent.agent.schema.Variable value this serves, or null for a "
+            "The earth_agent.engine.spec.Variable value this serves, or null for a "
             "variable we read but never answer with (counts, error estimates)."
         ),
     )

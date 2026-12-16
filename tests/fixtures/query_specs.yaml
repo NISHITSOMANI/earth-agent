@@ -1,0 +1,301 @@
+# Query spec examples (task P2-01): every one is parsed by tests/test_spec.py.
+#
+# A valid example must parse. An invalid one must fail with EXACTLY the listed
+# codes - not a superset, so a rule that starts firing where it should not is
+# caught as surely as one that stops firing where it should.
+#
+# The valid set mirrors the gold questions where it can, because those are the
+# specs the engine will really be asked to execute.
+
+valid:
+  - id: V01
+    why: G01 - the P0-05 ground-truth question, a plain seasonal total.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-06-01, end: 2023-09-30}, operation: total}
+
+  - id: V02
+    why: G03 - "the 10-year average" is a trailing window ending the year before.
+    spec: {variable: precipitation, region: {name: Latur, type: district},
+           period: {start: 2024-06-01, end: 2024-09-30}, operation: anomaly,
+           baseline: {first_year: 2014, last_year: 2023, kind: trailing}}
+
+  - id: V03
+    why: G14 - "the previous 20 years" happens to equal the reference window, but is trailing.
+    spec: {variable: precipitation, region: {name: Cuttack, type: district},
+           period: {start: 2021-06-01, end: 2021-09-30}, operation: anomaly,
+           baseline: {first_year: 2001, last_year: 2020, kind: trailing}}
+
+  - id: V04
+    why: >-
+      The ADR 0013 tension. 2015 against the 2001-2020 reference normal is ordinary
+      climatology; the prototype schema refused it. Allowed, and flagged as overlapping.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2015-06-01, end: 2015-09-30}, operation: anomaly,
+           baseline: {first_year: 2001, last_year: 2020, kind: reference}}
+    overlaps: true
+
+  - id: V05
+    why: A window the user named outright, ending well before the query.
+    spec: {variable: precipitation, region: {name: Thrissur, type: district},
+           period: {start: 2024-06-01, end: 2024-09-30}, operation: anomaly,
+           baseline: {first_year: 2005, last_year: 2014, kind: explicit}}
+    overlaps: false
+
+  - id: V06
+    why: G11 - rabi crosses a year boundary.
+    spec: {variable: precipitation, region: {name: Bathinda, type: district},
+           period: {start: 2020-10-01, end: 2021-03-31}, operation: total}
+
+  - id: V07
+    why: >-
+      A cross-year season against a trailing baseline. Baseline years are the years
+      a season starts in, so the last baseline season (2019-10 to 2020-03) ends before
+      the query starts.
+    spec: {variable: precipitation, region: {name: Bathinda, type: district},
+           period: {start: 2020-10-01, end: 2021-03-31}, operation: anomaly,
+           baseline: {first_year: 2010, last_year: 2019, kind: trailing}}
+    overlaps: false
+
+  - id: V08
+    why: G07 - mean daily temperature.
+    spec: {variable: temperature_mean, region: {name: Jodhpur, type: district},
+           period: {start: 2023-05-01, end: 2023-05-31}, operation: mean}
+
+  - id: V09
+    why: G08 - hottest day.
+    spec: {variable: temperature_max, region: {name: Nagpur, type: district},
+           period: {start: 2024-06-01, end: 2024-06-30}, operation: max}
+
+  - id: V10
+    why: G09 - a daily time series.
+    spec: {variable: precipitation, region: {name: Guntur, type: district},
+           period: {start: 2023-09-01, end: 2023-09-30}, operation: timeseries}
+
+  - id: V11
+    why: G05 - a state, not a district.
+    spec: {variable: precipitation, region: {name: Kerala, type: state},
+           period: {start: 2022-06-01, end: 2022-09-30}, operation: total}
+
+  - id: V12
+    why: An ambiguous district name narrowed by its state, as a clarification would.
+    spec: {variable: precipitation, region: {name: Aurangabad, type: district, state: Maharashtra},
+           period: {start: 2022-06-01, end: 2022-09-30}, operation: total}
+
+  - id: V13
+    why: The explicit opt-in to IMERG Final, for a period its record covers.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2019-06-01, end: 2019-09-30}, operation: total, run: final}
+
+  - id: V14
+    why: >-
+      A 30-year temperature normal is legitimate: MERRA-2 begins in 1980. The same
+      window for rainfall is not (I13).
+    spec: {variable: temperature_mean, region: {name: Jodhpur, type: district},
+           period: {start: 2024-05-01, end: 2024-05-31}, operation: anomaly,
+           baseline: {first_year: 1994, last_year: 2023, kind: trailing}}
+
+  - id: V15
+    why: A single day is a period.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-09-16, end: 2023-09-16}, operation: total}
+
+  - id: V16
+    why: >-
+      A period containing 29 February, against baselines that mostly lack one. The
+      shifted window ends on 28 February in a common year.
+    spec: {variable: precipitation, region: {name: Shimla, type: district},
+           period: {start: 2024-02-01, end: 2024-02-29}, operation: anomaly,
+           baseline: {first_year: 2014, last_year: 2023, kind: trailing}}
+
+  - id: V17
+    why: A temperature minimum - min is valid for every variable.
+    spec: {variable: temperature_min, region: {name: Shimla, type: district},
+           period: {start: 2023-01-01, end: 2023-01-31}, operation: min}
+
+  - id: V18
+    why: Mean daily rainfall (G12) - a rate, not a total.
+    spec: {variable: precipitation, region: {name: Kozhikode, type: district},
+           period: {start: 2023-06-01, end: 2023-09-30}, operation: mean}
+
+  - id: V19
+    why: >-
+      366 days that contain 29 February are exactly one year, and do not touch their
+      own shift. The calendar rule admits this; I23 is the day-count trap.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-03-01, end: 2024-02-29}, operation: anomaly,
+           baseline: {first_year: 2013, last_year: 2022, kind: trailing}}
+    overlaps: false
+
+invalid:
+  - id: I01
+    why: The period runs backwards.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-09-30, end: 2023-06-01}, operation: total}
+    codes: [period_reversed]
+
+  - id: I02
+    why: Temperature does not add up over time; "total temperature" is not a quantity.
+    spec: {variable: temperature_mean, region: {name: Jodhpur, type: district},
+           period: {start: 2023-05-01, end: 2023-05-31}, operation: total}
+    codes: [operation_invalid_for_variable]
+
+  - id: I03
+    why: R07 - a coordinate pair is finer than any grid cell.
+    spec: {variable: temperature_mean, region: {name: "19.0760 N, 72.8777 E", type: point},
+           period: {start: 2024-07-01, end: 2024-07-01}, operation: mean}
+    codes: [sub_grid_scale]
+
+  - id: I04
+    why: R05 - IMERG begins in 1998.
+    spec: {variable: precipitation, region: {name: Pune, type: district},
+           period: {start: 1975-06-01, end: 1975-09-30}, operation: total}
+    codes: [before_record_start]
+
+  - id: I05
+    why: MERRA-2 begins in 1980, earlier than IMERG but not that early.
+    spec: {variable: temperature_mean, region: {name: Jodhpur, type: district},
+           period: {start: 1979-01-01, end: 1979-12-31}, operation: mean}
+    codes: [before_record_start]
+
+  - id: I06
+    why: R08 - IMERG Final stopped on 2025-09-30.
+    spec: {variable: precipitation, region: {name: Chennai, type: district},
+           period: {start: 2026-10-01, end: 2026-10-31}, operation: total, run: final}
+    codes: [run_unavailable_for_period]
+
+  - id: I07
+    why: Temperature has no Final run to opt into.
+    spec: {variable: temperature_max, region: {name: Chennai, type: district},
+           period: {start: 2024-05-01, end: 2024-05-31}, operation: max, run: final}
+    codes: [run_not_offered]
+
+  - id: I08
+    why: An anomaly with nothing to be anomalous against.
+    spec: {variable: precipitation, region: {name: Latur, type: district},
+           period: {start: 2024-06-01, end: 2024-09-30}, operation: anomaly}
+    codes: [baseline_required]
+
+  - id: I09
+    why: A baseline on a total would be silently ignored - so it is refused instead.
+    spec: {variable: precipitation, region: {name: Latur, type: district},
+           period: {start: 2024-06-01, end: 2024-09-30}, operation: total,
+           baseline: {first_year: 2014, last_year: 2023, kind: trailing}}
+    codes: [baseline_forbidden]
+
+  - id: I10
+    why: >-
+      ADR 0007's measured planner error: "the 10-year average" for 2024 given as
+      2015-2024. A trailing window that does not trail.
+    spec: {variable: precipitation, region: {name: Latur, type: district},
+           period: {start: 2024-06-01, end: 2024-09-30}, operation: anomaly,
+           baseline: {first_year: 2015, last_year: 2024, kind: trailing}}
+    codes: [baseline_not_trailing]
+
+  - id: I11
+    why: >-
+      WMO's 1991-2020 normal labelled as the reference. It is not our reference, and
+      IMERG cannot cover it anyway (ADR 0013).
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-06-01, end: 2023-09-30}, operation: anomaly,
+           baseline: {first_year: 1991, last_year: 2020, kind: reference}}
+    codes: [baseline_not_reference, baseline_outside_record]
+
+  - id: I12
+    why: Three years is a comparison between seasons, not a normal.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-06-01, end: 2023-09-30}, operation: anomaly,
+           baseline: {first_year: 2020, last_year: 2022, kind: trailing}}
+    codes: [baseline_too_short]
+
+  - id: I13
+    why: A 30-year rainfall normal does not exist; compare V14 for temperature.
+    spec: {variable: precipitation, region: {name: Jodhpur, type: district},
+           period: {start: 2024-06-01, end: 2024-09-30}, operation: anomaly,
+           baseline: {first_year: 1994, last_year: 2023, kind: trailing}}
+    codes: [baseline_outside_record]
+
+  - id: I14
+    why: A two-year period shifted by one year overlaps itself.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2022-01-01, end: 2023-12-31}, operation: anomaly,
+           baseline: {first_year: 2012, last_year: 2021, kind: explicit}}
+    codes: [anomaly_period_too_long]
+
+  - id: I15
+    why: A baseline written backwards.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-06-01, end: 2023-09-30}, operation: anomaly,
+           baseline: {first_year: 2022, last_year: 2013, kind: explicit}}
+    codes: [baseline_reversed]
+
+  - id: I16
+    why: R02 - air quality is not a registered variable.
+    spec: {variable: air_quality, region: {name: Delhi, type: district},
+           period: {start: 2025-11-01, end: 2025-11-30}, operation: mean}
+    codes: [schema]
+
+  - id: I17
+    why: Unknown fields are refused, not ignored.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-06-01, end: 2023-09-30}, operation: total, units: inches}
+    codes: [schema]
+
+  - id: I18
+    why: A state region does not take a narrowing state.
+    spec: {variable: precipitation, region: {name: Kerala, type: state, state: Kerala},
+           period: {start: 2022-06-01, end: 2022-09-30}, operation: total}
+    codes: [state_on_state]
+
+  - id: I19
+    why: An empty region name.
+    spec: {variable: precipitation, region: {name: "", type: district},
+           period: {start: 2022-06-01, end: 2022-09-30}, operation: total}
+    codes: [schema]
+
+  - id: I20
+    why: >-
+      The query period sits inside IMERG Final's record, but the baseline reaches past
+      its end: the 2025 window runs to 2025-12-31. The same refusal as a period past
+      Final's end, with the same code, so the refusal engine offers the same way out.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2015-06-01, end: 2015-12-31}, operation: anomaly, run: final,
+           baseline: {first_year: 2021, last_year: 2025, kind: explicit}}
+    codes: [run_unavailable_for_period]
+
+  - id: I21
+    why: A spec written under a future meaning is not read under this one.
+    spec: {spec_version: 2, variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-06-01, end: 2023-09-30}, operation: total}
+    codes: [schema]
+
+  - id: I22
+    why: Several problems at once are all reported, not just the first.
+    spec: {variable: precipitation, region: {name: Pune, type: point},
+           period: {start: 1975-06-01, end: 1975-09-30}, operation: total,
+           baseline: {first_year: 1960, last_year: 1961, kind: explicit}}
+    codes: [sub_grid_scale, before_record_start, baseline_forbidden]
+
+  - id: I23
+    why: >-
+      366 days with no 29 February is a day longer than a year: the period touches its
+      own one-year shift, so a trailing baseline would overlap it. Found by review; a
+      day-count cap let it through.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2023-01-01, end: 2024-01-01}, operation: anomaly,
+           baseline: {first_year: 2013, last_year: 2022, kind: trailing}}
+    codes: [anomaly_period_too_long]
+
+  - id: I24
+    why: >-
+      A year starting on 29 February. In a common year the start maps to 28 February,
+      so the shifted windows would share a day.
+    spec: {variable: precipitation, region: {name: Surat, type: district},
+           period: {start: 2024-02-29, end: 2025-02-28}, operation: anomaly,
+           baseline: {first_year: 2014, last_year: 2023, kind: trailing}}
+    codes: [anomaly_period_too_long]
+
+  - id: I25
+    why: A name of spaces is no name.
+    spec: {variable: precipitation, region: {name: "   ", type: district},
+           period: {start: 2022-06-01, end: 2022-09-30}, operation: total}
+    codes: [schema]

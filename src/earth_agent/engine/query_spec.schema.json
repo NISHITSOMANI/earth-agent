@@ -1,0 +1,187 @@
+{
+  "$defs": {
+    "BaselineKind": {
+      "description": "Which kind of normal an anomaly is measured against. See the module docstring.",
+      "enum": [
+        "reference",
+        "trailing",
+        "explicit"
+      ],
+      "title": "BaselineKind",
+      "type": "string"
+    },
+    "BaselineSpec": {
+      "additionalProperties": false,
+      "description": "An inclusive window of baseline years, and which kind of normal it is.",
+      "properties": {
+        "first_year": {
+          "maximum": 2200,
+          "minimum": 1900,
+          "title": "First Year",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/BaselineKind"
+        },
+        "last_year": {
+          "maximum": 2200,
+          "minimum": 1900,
+          "title": "Last Year",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "first_year",
+        "last_year",
+        "kind"
+      ],
+      "title": "BaselineSpec",
+      "type": "object"
+    },
+    "Operation": {
+      "description": "What to compute. ``ANOMALY`` requires a baseline; the rest forbid one.\n\n``TOTAL`` is only meaningful for a variable that sums over time. A \"total\ntemperature\" is not a quantity, and the registry's ``aggregation`` field is\nwhat says which variables sum.",
+      "enum": [
+        "total",
+        "mean",
+        "max",
+        "min",
+        "timeseries",
+        "anomaly"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "Period": {
+      "additionalProperties": false,
+      "description": "An inclusive range of UTC days. Both ends are counted.",
+      "properties": {
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "Period",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": false,
+      "description": "Where, as the user named it. Resolving the name is P2-02's job, not this one's.\n\n``state`` narrows a district name that exists in more than one state\n(Aurangabad, Pratapgarh, Bilaspur, Hamirpur, Balrampur). It is ``None``\nuntil somebody - the user, or a clarification - supplies it.",
+      "properties": {
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        },
+        "type": {
+          "$ref": "#/$defs/RegionType"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "Region",
+      "type": "object"
+    },
+    "RegionType": {
+      "description": "Spatial unit. ``POINT`` exists so the refusal engine can reject it loudly:\nthe median Indian district is about one MERRA-2 grid cell, so a point request\nis never honestly answerable from these products.",
+      "enum": [
+        "district",
+        "state",
+        "point"
+      ],
+      "title": "RegionType",
+      "type": "string"
+    },
+    "RunPolicy": {
+      "description": "Which product run answers the question.\n\n``DEFAULT`` is whatever the registry names as the default source for the\nvariable - IMERG Late for rainfall at every date, MERRA-2 for temperature.\n``FINAL`` is the explicit opt-in to the gauge-calibrated research run, and\nis only possible for a period the Final record covers (ADR 0005). There is\ndeliberately no \"best available\" policy: choosing a run by date is the\nsilent run-mixing ADR 0005 forbids.",
+      "enum": [
+        "default",
+        "final"
+      ],
+      "title": "RunPolicy",
+      "type": "string"
+    },
+    "Variable": {
+      "description": "What can be asked about. Anything outside this list must be refused.",
+      "enum": [
+        "precipitation",
+        "temperature_mean",
+        "temperature_max",
+        "temperature_min"
+      ],
+      "title": "Variable",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A validated, executable request. The engine accepts nothing else.\n\nConstructing one runs every rule in :func:`check_spec`; an instance that\nexists is an instance that passed. Use :func:`parse_spec` to get the\nproblems as coded :class:`Problem` objects instead of a pydantic error.",
+  "properties": {
+    "baseline": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BaselineSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "operation": {
+      "$ref": "#/$defs/Operation"
+    },
+    "period": {
+      "$ref": "#/$defs/Period"
+    },
+    "region": {
+      "$ref": "#/$defs/Region"
+    },
+    "run": {
+      "$ref": "#/$defs/RunPolicy",
+      "default": "default"
+    },
+    "spec_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Spec Version",
+      "type": "integer"
+    },
+    "variable": {
+      "$ref": "#/$defs/Variable"
+    }
+  },
+  "required": [
+    "variable",
+    "region",
+    "period",
+    "operation"
+  ],
+  "title": "QuerySpec",
+  "type": "object"
+}

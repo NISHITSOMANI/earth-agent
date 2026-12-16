@@ -178,7 +178,7 @@ Task line format (used by the issue script):
 
 **Purpose:** deterministic, tested functions that produce every number, with provenance and a reproducible notebook.
 
-- [ ] **P2-01** | engine | Query spec: JSON schema for variable, region, period, operation, run policy | 1.5d | P1-01 | Schema + validator + 20 valid/invalid examples tested
+- [x] **P2-01** | engine | Query spec: JSON schema for variable, region, period, operation, run policy | 1.5d | P1-01 | Schema + validator + 20 valid/invalid examples tested
 - [ ] **P2-02** | engine | Region resolver: district/state names, fuzzy matching, ambiguity handling | 2d | P1-04 | Ambiguous names return a clarification request, not a guess
 - [ ] **P2-03** | engine | Analysis tools: total, mean, time series | 2d | P2-01, P1-06 | Unit tests against known values
 - [ ] **P2-04** | engine | Anomaly vs climatology: absolute, percent and percentile | 2d | P2-03, P1-07 | Reproduces P0-05 ground truth exactly
