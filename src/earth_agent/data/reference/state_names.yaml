@@ -1,0 +1,68 @@
+# State and union-territory names (task P2-02).
+#
+# The boundary file spells states its own way - "GOA", "Dadra,nagar Haveli,daman & DIU",
+# "Andaman & Nicobar" - and a user writes whatever they know: the official name,
+# an older one ("Orissa", "Pondicherry", "Uttaranchal"), or a common abbreviation
+# ("UP", "J&K").
+#
+# Each entry maps the state AS THE DISTRICT INDEX SPELLS IT (`file`, the value of
+# District.state) to the name shown to a user (`name`) and the other names it
+# answers to (`aliases`).
+#
+# Rules, the same as district_aliases.yaml:
+#
+# 1. Names are compared after normalisation (lower case, no diacritics, no
+#    punctuation, "&" spelled "and"), so "J&K" and "J and K" are one entry.
+# 2. The loader refuses an alias that names two states, and an alias that is also
+#    a district's name or alias - a name meaning both a state and one of its
+#    parts has to be asked about, not resolved by whichever type was parsed. An
+#    abbreviation that is genuinely shared - "AP" - lives in ambiguous_names.yaml,
+#    so the resolver asks instead of guessing.
+# 3. This table is spelling, not fuzzy matching. Typos are handled by the
+#    resolver, which suggests and never silently picks.
+
+states:
+  - {file: "Andaman & Nicobar", name: "Andaman and Nicobar Islands",
+     aliases: ["Andaman and Nicobar", "Andaman & Nicobar Islands", "A&N Islands", "Andaman", "Andamans"]}
+  - {file: "Andhra Pradesh", name: "Andhra Pradesh", aliases: ["Andhra"]}
+  - {file: "Arunachal Pradesh", name: "Arunachal Pradesh", aliases: ["Arunachal"]}
+  - {file: "Assam", name: "Assam", aliases: []}
+  - {file: "Bihar", name: "Bihar", aliases: []}
+  - {file: "Chandigarh", name: "Chandigarh", aliases: []}
+  - {file: "Chhattisgarh", name: "Chhattisgarh", aliases: ["Chattisgarh", "Chhatisgarh"]}
+  # NOT "Daman and Diu" or "Dadra and Nagar Haveli": those were two separate UTs
+  # until 2020, each a part of this one, and "Dadra and Nagar Haveli" is also a
+  # district. Answering either name with the merged UT would average in a
+  # territory 150 km away.
+  - {file: "Dadra,nagar Haveli,daman & DIU", name: "Dadra and Nagar Haveli and Daman and Diu",
+     aliases: ["DNHDD", "Dadra & Nagar Haveli and Daman & Diu"]}
+  - {file: "Delhi", name: "Delhi",
+     aliases: ["NCT of Delhi", "National Capital Territory of Delhi"]}
+  - {file: "GOA", name: "Goa", aliases: []}
+  - {file: "Gujarat", name: "Gujarat", aliases: []}
+  - {file: "Haryana", name: "Haryana", aliases: []}
+  - {file: "Himachal Pradesh", name: "Himachal Pradesh", aliases: ["HP", "Himachal"]}
+  - {file: "Jammu & Kashmir", name: "Jammu and Kashmir", aliases: ["J&K", "Jammu Kashmir"]}
+  - {file: "Jharkhand", name: "Jharkhand", aliases: []}
+  - {file: "Karnataka", name: "Karnataka", aliases: []}
+  - {file: "Kerala", name: "Kerala", aliases: []}
+  - {file: "Ladakh", name: "Ladakh", aliases: []}
+  - {file: "Lakshadweep", name: "Lakshadweep", aliases: []}
+  - {file: "Madhya Pradesh", name: "Madhya Pradesh", aliases: ["MP"]}
+  - {file: "Maharashtra", name: "Maharashtra", aliases: []}
+  - {file: "Manipur", name: "Manipur", aliases: []}
+  - {file: "Meghalaya", name: "Meghalaya", aliases: []}
+  - {file: "Mizoram", name: "Mizoram", aliases: []}
+  - {file: "Nagaland", name: "Nagaland", aliases: []}
+  - {file: "Odisha", name: "Odisha", aliases: ["Orissa"]}
+  # NOT "Pondicherry": that is also the name of one of the UT's four districts.
+  - {file: "Puducherry", name: "Puducherry", aliases: []}
+  - {file: "Punjab", name: "Punjab", aliases: []}
+  - {file: "Rajasthan", name: "Rajasthan", aliases: []}
+  - {file: "Sikkim", name: "Sikkim", aliases: []}
+  - {file: "Tamil Nadu", name: "Tamil Nadu", aliases: ["Tamilnadu", "TN"]}
+  - {file: "Telangana", name: "Telangana", aliases: []}
+  - {file: "Tripura", name: "Tripura", aliases: []}
+  - {file: "Uttar Pradesh", name: "Uttar Pradesh", aliases: ["UP"]}
+  - {file: "Uttarakhand", name: "Uttarakhand", aliases: ["Uttaranchal"]}
+  - {file: "West Bengal", name: "West Bengal", aliases: ["WB"]}

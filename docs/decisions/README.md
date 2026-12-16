@@ -29,6 +29,7 @@ failing.
 | [0014](0014-credential-free-alternative-evaluated-and-rejected.md) | CHIRPS and IMD evaluated; Earthdata dependency stays | Accepted | CHIRPS daily is IMERG Late redistributed, by CHC's own README — ruled out before any agreement statistic matters. IMD has no current-year file and reproduces the Leh problem. |
 | [0015](0015-giovanni-cross-check-of-the-ground-truth.md) | Giovanni cross-check: 3 of 4 numbers | Accepted, gate open | Our polygon mean reproduces the gold value exactly; cos-weighting and the polygon/bbox gap are both measured. Harmony's independent averaging service could not be reached — open, not failed. |
 | [0016](0016-production-query-spec.md) | The production query spec; three kinds of baseline | Accepted | **Resolves 0013's deferred tension.** `reference` and `explicit` baselines may overlap the query (flagged); `trailing` ends the year before by definition. The planner's wire format keeps the strict rule, because an overlap from the model is the error 0007 measured. |
+| [0017](0017-region-resolution-never-guesses.md) | Region resolution: exact or ask; a state is answered whole or not at all | Accepted | Only spelling resolves; similarity only suggests. A state resolves only if every district inside it does. Adversarial review found three real guessing paths — a merged UT reachable by a former component's name, former district names reused elsewhere, and a non-Latin word silently dropped by normalisation — each closed before commit. |
 
 ## The two that changed the product
 

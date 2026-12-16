@@ -1,0 +1,78 @@
+# Names that mean more than one district (task P2-02).
+#
+# The district index already reports a name two districts share in the file
+# (Aurangabad, Bilaspur...). This table holds the ambiguity the file cannot see:
+#
+# * a FORMER name now used by a different district - Karnataka's Vijayapura was
+#   Bijapur until 2014, inside the data record, and Chhattisgarh has a Bijapur
+#   today;
+# * a common name for one district that is another district's official name -
+#   "Lakhimpur" is how people say Uttar Pradesh's Lakhimpur Kheri, and Assam has
+#   a Lakhimpur;
+# * an undivided district's name after a split - "Burdwan" before 2017 is both of
+#   today's Bardhamans;
+# * a place name that is a district in one state and a town in another.
+#
+# A name here is ALWAYS ambiguous, whatever district_aliases.yaml says: the
+# resolver asks, offering every target, and a narrowing state picks among them.
+#
+# A city that lies wholly inside one district is NOT ambiguous and stays an alias
+# there (Bangalore -> Bengaluru Urban, Kanpur -> Kanpur Nagar): the answer card
+# names the district answered, so nothing is hidden.
+#
+# Targets are named as the district index spells them: {state, name}, state in
+# the file's upper-case form. The loader refuses a target the index does not hold.
+
+districts:
+  - name: Bijapur
+    why: Chhattisgarh's Bijapur today; Karnataka's Vijayapura was Bijapur until 2014.
+    targets:
+      - {state: CHHATTISGARH, name: Bijapur}
+      - {state: KARNATAKA, name: Vijayapura}
+  - name: Lakhimpur
+    why: Assam's Lakhimpur; also the usual short name of Uttar Pradesh's Lakhimpur Kheri.
+    targets:
+      - {state: ASSAM, name: Lakhimpur}
+      - {state: UTTAR PRADESH, name: Kheri}
+  - name: Raigarh
+    why: Chhattisgarh's Raigarh; also a common spelling of Maharashtra's Raigad.
+    targets:
+      - {state: CHHATTISGARH, name: Raigarh}
+      - {state: MAHARASHTRA, name: Raigad}
+  - name: Burdwan
+    why: Undivided until 2017; a question about an earlier year means both of today's districts.
+    targets:
+      - {state: WEST BENGAL, name: Purba Bardhaman}
+      - {state: WEST BENGAL, name: Paschim Bardhaman}
+  - name: Bardhaman
+    why: As Burdwan.
+    targets:
+      - {state: WEST BENGAL, name: Purba Bardhaman}
+      - {state: WEST BENGAL, name: Paschim Bardhaman}
+  - name: Dadri
+    why: Haryana's Charkhi Dadri district, and a town in Uttar Pradesh's Gautam Buddha Nagar.
+    targets:
+      - {state: HARYANA, name: Charki Dadri}
+      - {state: UTTAR PRADESH, name: Gautam Buddha Nagar}
+  - name: Alipore
+    why: >-
+      A Kolkata neighbourhood (and IMD's Kolkata observatory) that is also South 24
+      Parganas' headquarters.
+    targets:
+      - {state: WEST BENGAL, name: Kolkata}
+      - {state: WEST BENGAL, name: 24 Paraganas South}
+  - name: East Sikkim
+    why: Split in 2021 into Gangtok and Pakyong; an earlier question means both.
+    targets:
+      - {state: SIKKIM, name: Gangtok}
+      - {state: SIKKIM, name: Pakyong}
+  - name: West Sikkim
+    why: Split in 2021 into Gyalshing and Soreng; an earlier question means both.
+    targets:
+      - {state: SIKKIM, name: Gyalshing}
+      - {state: SIKKIM, name: Soreng}
+
+states:
+  - name: AP
+    why: Andhra Pradesh to most readers, Arunachal Pradesh to some.
+    targets: ["Andhra Pradesh", "Arunachal Pradesh"]

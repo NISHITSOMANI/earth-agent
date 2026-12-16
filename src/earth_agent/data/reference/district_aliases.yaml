@@ -424,3 +424,22 @@ aliases:
   # first comma ends the value and the key silently becomes "DADRA".
   - canonical: {state: "DADRA,NAGAR HAVELI,DAMAN & DIU", name: Dadra And Nagar Haveli}
     names: [Dadra and Nagar Haveli, Dadra & Nagar Haveli, Silvassa, DNH]
+
+  # --- Added in P2-02: unambiguous former names a user still writes. A former
+  # name reused by ANOTHER district (Bijapur) is not here: it is in
+  # ambiguous_names.yaml, which the resolver asks about.
+  - canonical: {state: TAMIL NADU, name: Chennai}
+    names: [Madras]
+  - canonical: {state: MAHARASHTRA, name: Pune}
+    names: [Poona]
+  - canonical: {state: UTTAR PRADESH, name: Varanasi}
+    names: [Banaras, Benares]
+  - canonical: {state: PUNJAB, name: Jalandhar}
+    names: [Jullundur]
+  # Sikkim renamed its four districts by headquarters in 2021. North and South
+  # were renamed whole. East and West were also split (Pakyong, Soreng), so
+  # their old names are in ambiguous_names.yaml, not here.
+  - canonical: {state: SIKKIM, name: Mangan}
+    names: [North Sikkim]
+  - canonical: {state: SIKKIM, name: Namchi}
+    names: [South Sikkim]
