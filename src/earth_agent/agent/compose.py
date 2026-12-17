@@ -17,7 +17,10 @@ auditable map that P3-06's number guard checks every composed number against.
 A template that formatted a number without going through :func:`_record` would
 produce a number :data:`Answer.facts` cannot vouch for, which is exactly what
 P3-06 is built to catch; keeping the single choke point here is what makes
-that check well-defined rather than a best-effort scan.
+that check well-defined rather than a best-effort scan. P3-06's
+:func:`~earth_agent.agent.guard.check_number_provenance` runs inside
+:func:`compose` itself, on every ``ok=True`` result, before it is returned -
+not as an optional check a caller might forget to run.
 
 **A stale provenance store does not withhold the number.** :func:`~earth_agent.engine.provenance.build_provenance`
 raises :class:`~earth_agent.engine.provenance.ProvenanceError` when the
@@ -157,6 +160,16 @@ class Answer:
     )
 
 
+def canonical_fact_text(value: Any) -> str:
+    """The exact text a fact value renders as in prose - shared with the number
+    guard (P3-06) so "is this prose number traceable" means "does it equal
+    this function applied to some fact," checked the same way on both sides.
+    """
+    if isinstance(value, float):
+        return f"{value:g}"
+    return str(value)
+
+
 def _record(facts: dict[str, Any], label: str, value: Any) -> str:
     """Store ``value`` under ``label`` in ``facts`` and return it formatted for prose.
 
@@ -166,9 +179,7 @@ def _record(facts: dict[str, Any], label: str, value: Any) -> str:
     P3-06's number guard exists to catch.
     """
     facts[label] = value
-    if isinstance(value, float):
-        return f"{value:g}"
-    return str(value)
+    return canonical_fact_text(value)
 
 
 # --- prose, one function per operation ------------------------------------------------
@@ -313,7 +324,7 @@ def _limitation_texts(result: AnalysisResult, codes: tuple[str, ...]) -> tuple[s
     return tuple(by_code.get(code, code) for code in codes)
 
 
-def _confidence_note(result: AnalysisResult, report: VerifyReport) -> str:
+def _confidence_note(result: AnalysisResult, report: VerifyReport, facts: dict[str, Any]) -> str:
     """Explain a non-HIGH confidence in words, even when nothing in ``report.caveats``
     does.
 
@@ -328,12 +339,19 @@ def _confidence_note(result: AnalysisResult, report: VerifyReport) -> str:
     (:attr:`Coverage.n_cells`, :attr:`ResolvedRegion.caveats`), rather than
     importing its private ``_confidence_factors`` - a small, deliberate
     duplication of two field checks, not of the confidence *policy* itself.
+
+    ``facts`` is threaded through (not just read) because this function states
+    ``result.coverage.n_cells`` in prose - found by P3-06's number guard while
+    it was first exercised against this module: the number was interpolated
+    directly, not through :func:`_record`, which is exactly the defect the
+    guard exists to catch, caught here before the guard ever had to reject a
+    real answer for it.
     """
     reasons = [issue.message for issue in report.caveats]
     if result.coverage.n_cells <= 1:
+        n_cells = _record(facts, "coverage.n_cells", result.coverage.n_cells)
         reasons.append(
-            f"this figure rests on a single grid cell ({result.coverage.n_cells}), "
-            "not several averaged together"
+            f"this figure rests on a single grid cell ({n_cells}), not several averaged together"
         )
     if result.region.caveats:
         reasons.append(
@@ -411,7 +429,7 @@ def compose(decision: Decision) -> Answer:
     facts: dict[str, Any] = {}
     prose = _compose_prose(result, facts)
     if report.confidence is not ConfidenceLevel.HIGH:
-        prose += _confidence_note(result, report)
+        prose += _confidence_note(result, report, facts)
 
     chart_data = tuple(ChartPoint(d, v) for d, v in result.series)
     baseline_chart_data = (
@@ -429,7 +447,7 @@ def compose(decision: Decision) -> Answer:
         "district_ids": list(result.region.district_ids),
     }
 
-    return Answer(
+    answer = Answer(
         ok=True,
         prose=prose,
         facts=facts,
@@ -442,3 +460,20 @@ def compose(decision: Decision) -> Answer:
         provenance=provenance,
         provenance_note=provenance_note,
     )
+
+    # The number guard (P3-06, ADR 0010) is mandatory, not opt-in: it runs
+    # here, inside compose() itself, so there is no route to a user-facing
+    # Answer that skips it. An easily-skipped check is not an enforced
+    # invariant - see docs/decisions/0026-number-guard.md.
+    from earth_agent.agent.guard import check_number_provenance
+
+    guard_result = check_number_provenance(answer)
+    if not guard_result.ok:
+        return _no_number(
+            "number_not_traceable",
+            "an internal consistency check rejected this answer before it was shown: "
+            f"the composed text stated {guard_result.untraceable!r} with no matching entry in "
+            "the computed facts behind it. This is a bug in the composer, not a property of the "
+            "data, and the answer is withheld rather than shown with an unverified number.",
+        )
+    return answer
