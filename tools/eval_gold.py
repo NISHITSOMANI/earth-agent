@@ -46,10 +46,11 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import sys
 import time
 import traceback
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +95,12 @@ INGESTION_PENDING_CODES = {"period_incomplete", "baseline_incomplete"}
 
 PASS_THRESHOLD_PCT = 90.0
 
+#: IMPLEMENTATION-PLAN.md's P3-08 exit criterion: median < 60s, p95 < 90s on
+#: the gold set, measured on the ALLOW/compose path (the one that reads real
+#: Parquet/DuckDB data) - see ADR 0028.
+LATENCY_MEDIAN_TARGET_S = 60.0
+LATENCY_P95_TARGET_S = 90.0
+
 
 @dataclass
 class ItemGrade:
@@ -102,6 +109,13 @@ class ItemGrade:
     question: str
     passed: bool
     detail: str
+    #: Wall-clock seconds for this one item alone (task P3-08). Added here
+    #: rather than only timing the whole run, because a median/p95 over the
+    #: gold set needs a real per-item sample, not the total divided by count -
+    #: the items are not uniform (a 20-year anomaly baseline reads far more
+    #: data than a one-month scalar), so an average would hide exactly the
+    #: spread the latency target cares about.
+    elapsed_s: float = 0.0
 
 
 def _grade_refusal(item: dict, today: dt.date) -> ItemGrade:
@@ -322,19 +336,47 @@ def _grade_answerable(item: dict, today: dt.date) -> ItemGrade:
 
 def _grade_one(item: dict, today: dt.date) -> ItemGrade:
     """Never let one item's exception vanish the item from the count - a crash
-    is a failure, not a silent exclusion from the denominator."""
+    is a failure, not a silent exclusion from the denominator.
+
+    Timed as one call (task P3-08): the per-item wall-clock cost is recorded
+    here, wrapping the existing grading functions rather than touching their
+    internal ``ItemGrade`` construction sites, so timing can never change what
+    any of them decides to pass or fail.
+    """
+    started = time.perf_counter()
     try:
         if item["kind"] == "refusal":
-            return _grade_refusal(item, today)
-        return _grade_answerable(item, today)
+            grade = _grade_refusal(item, today)
+        else:
+            grade = _grade_answerable(item, today)
     except Exception:
-        return ItemGrade(
+        grade = ItemGrade(
             item["id"],
             item["kind"],
             item["question"],
             False,
             f"CRASHED: {traceback.format_exc(limit=3)}",
         )
+    return replace(grade, elapsed_s=time.perf_counter() - started)
+
+
+def _latency_stats(samples: list[float]) -> dict[str, float | int | None]:
+    """Median and p95 over ``samples``, nearest-rank (no interpolation, no numpy).
+
+    Nearest-rank is the simpler, more conservative choice for a sample this
+    small (22 items at most): interpolating between two real measurements
+    would invent a latency nobody actually observed.
+    """
+    if not samples:
+        return {"n": 0, "median_s": None, "p95_s": None, "max_s": None}
+    ordered = sorted(samples)
+    n = len(ordered)
+
+    def rank(pct: float) -> float:
+        index = max(0, math.ceil(pct * n) - 1)
+        return ordered[min(index, n - 1)]
+
+    return {"n": n, "median_s": rank(0.50), "p95_s": rank(0.95), "max_s": ordered[-1]}
 
 
 def run(today: dt.date = DEFAULT_TODAY, gold_path: Path = DEFAULT_GOLD_PATH) -> dict[str, Any]:
@@ -346,6 +388,7 @@ def run(today: dt.date = DEFAULT_TODAY, gold_path: Path = DEFAULT_GOLD_PATH) -> 
     refusals = [g for g in grades if g.kind == "refusal"]
     numeric = [g for g in grades if g.kind == "answerable_numeric"]
     shape = [g for g in grades if g.kind == "answerable_shape"]
+    answerable = numeric + shape
 
     def pct(graded: list[ItemGrade]) -> float | None:
         return 100.0 * sum(g.passed for g in graded) / len(graded) if graded else None
@@ -361,6 +404,17 @@ def run(today: dt.date = DEFAULT_TODAY, gold_path: Path = DEFAULT_GOLD_PATH) -> 
         "shape_accuracy_pct": pct(shape),
         "shape_n": len(shape),
         "grades": grades,
+        # Latency (task P3-08). Reported separately for the ALLOW/compose path
+        # (the one that reads real Parquet/DuckDB data - "answerable" here
+        # means the parser routed to ALLOW, whether or not it then composed
+        # successfully) versus REFUSE/CLARIFY (resolved from the spec/region
+        # layer alone, no store I/O at all) - see ADR 0028 for why these are
+        # not combined into one figure: the 60s/90s exit-gate target is about
+        # the data-reading path, and folding in the much faster refusal path
+        # would understate it.
+        "latency_answerable": _latency_stats([g.elapsed_s for g in answerable]),
+        "latency_refusal": _latency_stats([g.elapsed_s for g in refusals]),
+        "latency_all": _latency_stats([g.elapsed_s for g in grades]),
     }
 
 
@@ -375,7 +429,7 @@ def _print_report(result: dict[str, Any]) -> None:
     print("--- per item ---")
     for g in result["grades"]:
         mark = "PASS" if g.passed else "FAIL"
-        print(f"  {mark}  {g.id:<4} [{g.kind:<17}]  {g.detail}")
+        print(f"  {mark}  {g.id:<4} [{g.kind:<17}]  {g.detail}  ({g.elapsed_s:.2f}s)")
 
     print("\n--- summary ---")
     if result["refusal_accuracy_pct"] is not None:
@@ -412,6 +466,29 @@ def _print_report(result: dict[str, Any]) -> None:
         print(
             f"  NOT MET: numeric {gate_numeric:.1f}%, refusal {gate_refusal:.1f}% "
             "(both must be >= 90%)"
+        )
+
+    print("\n--- latency (task P3-08) ---")
+    lat = result["latency_answerable"]
+    if lat["n"]:
+        print(
+            f"  ALLOW/compose path   n={lat['n']}  median {lat['median_s']:.2f}s  "
+            f"p95 {lat['p95_s']:.2f}s  max {lat['max_s']:.2f}s"
+        )
+    lat_r = result["latency_refusal"]
+    if lat_r["n"]:
+        print(
+            f"  REFUSE path          n={lat_r['n']}  median {lat_r['median_s']:.2f}s  "
+            f"p95 {lat_r['p95_s']:.2f}s  max {lat_r['max_s']:.2f}s"
+        )
+    if lat["n"]:
+        latency_ok = (
+            lat["median_s"] < LATENCY_MEDIAN_TARGET_S and lat["p95_s"] < LATENCY_P95_TARGET_S
+        )
+        verdict = "MET" if latency_ok else "NOT MET"
+        print(
+            f"  exit gate (ALLOW path): {verdict} - target median < "
+            f"{LATENCY_MEDIAN_TARGET_S:.0f}s, p95 < {LATENCY_P95_TARGET_S:.0f}s"
         )
 
 

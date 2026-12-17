@@ -174,3 +174,36 @@ class TestRun:
         # into a much larger shape-check denominator could report a misleadingly
         # confident "accuracy" that is mostly shape-checking in disguise.
         assert result["shape_n"] == 13
+
+    def test_run_times_every_item_and_separates_allow_from_refuse_latency(self) -> None:
+        """Task P3-08: every grade must carry a real, positive elapsed_s, and
+        the ALLOW/compose path (real Parquet/DuckDB I/O) and REFUSE path (spec/
+        region checks only, no store I/O) must be reported as separate
+        statistics - folding them together would understate the data-reading
+        path's own latency with the much faster refusal path."""
+        result = eval_gold.run(today=TODAY)
+        assert all(g.elapsed_s >= 0.0 for g in result["grades"])
+        assert any(g.elapsed_s > 0.0 for g in result["grades"]), (
+            "at least the ALLOW/compose items must take measurable time"
+        )
+        assert result["latency_answerable"]["n"] == 14  # numeric_n + shape_n
+        assert result["latency_refusal"]["n"] == 8
+        # The refusal path never touches the store - it should be at least as
+        # fast as, and typically much faster than, the ALLOW path's median.
+        assert result["latency_refusal"]["median_s"] <= result["latency_answerable"]["median_s"]
+
+
+class TestLatencyStats:
+    def test_median_and_p95_use_nearest_rank_not_interpolation(self) -> None:
+        # 10 samples 1..10: p50 is the 5th value by nearest-rank (ceil(0.5*10)=5
+        # -> index 4), p95 is the 10th (ceil(0.95*10)=10 -> index 9, the max).
+        samples = [float(i) for i in range(1, 11)]
+        stats = eval_gold._latency_stats(samples)
+        assert stats["n"] == 10
+        assert stats["median_s"] == 5.0
+        assert stats["p95_s"] == 10.0
+        assert stats["max_s"] == 10.0
+
+    def test_empty_sample_reports_none_not_a_crash(self) -> None:
+        stats = eval_gold._latency_stats([])
+        assert stats == {"n": 0, "median_s": None, "p95_s": None, "max_s": None}

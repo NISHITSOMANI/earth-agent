@@ -30,6 +30,7 @@ import datetime as dt
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -495,14 +496,61 @@ def write_district_weights(short_name: str) -> Path:
 
 
 def read_district_weights(short_name: str, root: Path | None = None) -> dict[str, float]:
-    """``{district_id: total_weight}`` as exported by :func:`write_district_weights`."""
+    """``{district_id: total_weight}`` as exported by :func:`write_district_weights`.
+
+    **Cached process-wide (task P3-08), on the resolved path, never on a bare
+    ``None``.** The one-time cost of this read's own lazy imports - not the
+    Parquet read itself, see :func:`_read_district_weights_cached`'s docstring
+    for the corrected measurement - is worth amortising across repeat calls
+    within one process. ``root`` is resolved to a concrete path *before* it
+    reaches the cached function, specifically so the cache can never be keyed
+    on the literal ``None`` - found by adversarial review: a bare ``None`` key
+    would mean "whatever ``store_root()`` resolved to on the FIRST such call",
+    silently stale if ``store_root()`` could ever resolve differently later in
+    the same process (unreachable today - every real call site already passes
+    a concrete path - but a defensive trap closed on principle, since this
+    module exists to prevent exactly this class of latent bug).
+    """
+    resolved_root = root if root is not None else store_root()
+    return _read_district_weights_cached(short_name, resolved_root)
+
+
+@cache
+def _read_district_weights_cached(short_name: str, root: Path) -> dict[str, float]:
+    """The cached read. ``root`` here is always a concrete, resolved path -
+    never ``None`` - call :func:`read_district_weights` instead of this directly.
+
+    **What is actually cached, and why (task P3-08) - corrected after
+    adversarial review.** This was first documented as caching "a single
+    Parquet read at 0.60s of a 0.68s total" for a state-level question (G05,
+    Kerala). That attribution was wrong, and review caught it: profiling the
+    *isolated* read (imports already warm) showed the actual
+    ``pyarrow.parquet.read_table()`` call takes under 2ms for this file (736
+    districts). The real one-time cost on a process's first call is
+    :mod:`earth_agent.config`'s import of ``pydantic_settings`` (~0.1-0.2s),
+    triggered by :func:`store_root` - paid exactly once per process, by
+    Python's own module cache, *regardless of whether this function's result
+    is cached at all*. This function's own ``@cache`` therefore buys a real
+    but small amount: avoiding re-parsing a small Parquet file on repeat calls
+    (sub-millisecond each), not the dramatic improvement first attributed to
+    it. See ADR 0028's "Found by adversarial review" section for the full,
+    corrected measurement.
+
+    The file is a static zonal-weights export from the boundary pipeline
+    (P1-05/P1-06) - it has no column that varies with the daily ingest this
+    product runs continuously, so caching it for the life of a process
+    carries none of the staleness risk a cache over the daily fact tables
+    would: a new weights export means a rebuilt boundary vintage, which
+    already requires restarting the serving process to pick up (the same is
+    already true of :func:`~earth_agent.engine.regions.get_resolver`'s cached
+    district index). The returned dict is read-only by every caller
+    (:func:`earth_agent.engine.analysis.region_series` only indexes it) -
+    never mutate it in place, or every subsequent caller in the process would
+    see the mutation.
+    """
     import pyarrow.parquet as pq
 
-    path = (
-        (root / short_name / "district_weights.parquet")
-        if root
-        else district_weights_path(short_name)
-    )
+    path = root / short_name / "district_weights.parquet"
     if not path.is_file():
         raise StoreError(
             f"{path} is missing; export it with tools/build_store.py --product {short_name} "

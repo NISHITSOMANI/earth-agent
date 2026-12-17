@@ -353,6 +353,91 @@ def test_reading_metadata_from_a_foreign_parquet_file_is_refused(tmp_path):
         read_metadata(path)
 
 
+def _write_weights(root, short_name: str, weights: dict[str, float]) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    path = root / short_name / "district_weights.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(
+        pa.table({"district_id": list(weights), "total_weight": list(weights.values())}), path
+    )
+
+
+def test_read_district_weights_is_cached_process_wide(tmp_path):
+    """Task P3-08: profiling found this the one real repeated-I/O hot spot - a
+    state-level question re-read the whole weights table on every call. The
+    fix must not let a second (short_name, root) pair silently read the first
+    pair's cached table, or two different stores in one process (plausible in
+    tests, and in principle for a multi-product server) would answer from the
+    wrong weights."""
+    from earth_agent.data.store import read_district_weights
+
+    root_a = tmp_path / "a"
+    root_b = tmp_path / "b"
+    _write_weights(root_a, "PRODUCT_A", {"d1": 1.0})
+    _write_weights(root_b, "PRODUCT_A", {"d1": 2.0})
+
+    first = read_district_weights("PRODUCT_A", root=root_a)
+    second = read_district_weights("PRODUCT_A", root=root_a)
+    other_root = read_district_weights("PRODUCT_A", root=root_b)
+
+    assert first is second, "a repeat call with the same (short_name, root) must hit the cache"
+    assert first == {"d1": 1.0}
+    assert other_root == {"d1": 2.0}, "a different root must not read the first root's cached table"
+    assert first is not other_root
+
+
+def test_read_district_weights_never_caches_on_a_bare_none_root(tmp_path, monkeypatch):
+    """Found by adversarial review (ADR 0028): caching directly on
+    ``(short_name, root)`` with ``root`` left as the literal ``None`` default
+    would key the cache on "whichever concrete path ``store_root()`` resolved
+    to on the FIRST such call" - unreachable today (every real call site
+    always passes a concrete ``root``), but a latent trap for the next caller
+    who passes ``root=None``, which this product's whole design exists to
+    close rather than leave for someone to discover by accident. The fix
+    resolves ``root`` to a concrete path *before* the cached function sees it,
+    so two calls with ``root=None`` after the underlying store root changes
+    must see the NEW data, not a stale cache keyed on ``None``."""
+    import earth_agent.data.store as store_module
+
+    root_a = tmp_path / "a"
+    root_b = tmp_path / "b"
+    _write_weights(root_a, "PRODUCT_NONE_TEST", {"d1": 1.0})
+    _write_weights(root_b, "PRODUCT_NONE_TEST", {"d1": 2.0})
+
+    monkeypatch.setattr(store_module, "store_root", lambda: root_a)
+    first = store_module.read_district_weights("PRODUCT_NONE_TEST")
+    assert first == {"d1": 1.0}
+
+    monkeypatch.setattr(store_module, "store_root", lambda: root_b)
+    second = store_module.read_district_weights("PRODUCT_NONE_TEST")
+    assert second == {"d1": 2.0}, (
+        "a root=None call after store_root() resolves differently must read the "
+        "new data, not a cache keyed on the literal None"
+    )
+
+
+def test_read_district_weights_cache_does_not_see_a_file_rewritten_in_place(tmp_path):
+    """Documents the one real limitation of caching a file read process-wide:
+    a store rebuilt at the SAME path, within the SAME process, is not picked
+    up - exactly like :func:`earth_agent.engine.regions.get_resolver`'s
+    existing cache over the district index. This is a known, accepted
+    consequence (see ADR 0028), not a bug; this test exists so a future change
+    that silently "fixes" it (defeating the whole point of caching a serving
+    process's static reference data) is a deliberate choice, not an accident."""
+    from earth_agent.data.store import read_district_weights
+
+    root = tmp_path / "store"
+    _write_weights(root, "PRODUCT_B", {"d1": 1.0})
+    first = read_district_weights("PRODUCT_B", root=root)
+
+    _write_weights(root, "PRODUCT_B", {"d1": 99.0})
+    second = read_district_weights("PRODUCT_B", root=root)
+
+    assert first == second == {"d1": 1.0}
+
+
 # --- reproducing the Phase 0 ground truth -----------------------------------
 #
 # P0-05 hand-computed Surat's 2023 monsoon rainfall as 1333.26 mm over 61 IMERG
