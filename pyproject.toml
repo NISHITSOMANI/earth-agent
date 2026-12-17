@@ -50,6 +50,15 @@ llm = [
     "httpx>=0.27",
 ]
 
+# P3-09: orchestration only (clarification interrupts, verify-repair routing,
+# checkpointed state as an audit trail). Confined to earth_agent.agent by a
+# layering test (tests/test_spec.py) - nothing on the numeric path (engine,
+# registry, data) may import this, per ADR 0010.
+orchestration = [
+    "langgraph>=0.2",
+    "langgraph-checkpoint-sqlite>=2.0",
+]
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"

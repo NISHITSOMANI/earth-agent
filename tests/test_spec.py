@@ -341,6 +341,112 @@ def test_the_engine_never_imports_the_agent_layer_or_a_framework():
                 )
 
 
+#: Modules this repo must never load outside earth_agent.agent, by either
+#: route the two layering checks below cover: a real ``import``/``from``
+#: statement (static), or the process actually having loaded one as a
+#: transitive side effect of importing the engine/registry/data layers
+#: (dynamic - see the runtime sweep). An AST scan alone cannot see a
+#: dynamic import like ``importlib.import_module("langgraph")``; found by
+#: adversarial review, which built exactly that bypass by hand and confirmed
+#: both static checks passed anyway.
+_FORBIDDEN_FRAMEWORK_ROOTS = {"langgraph", "langchain", "langchain_core"}
+
+
+def _dynamic_import_calls(path: Path) -> set[str]:
+    """String-literal targets of ``importlib.import_module``/``__import__``.
+
+    Not a general taint analysis - a target built from a variable or string
+    concatenation is invisible to this, same as any AST-only check. It exists
+    to catch the specific, cheap bypass adversarial review demonstrated
+    (``importlib.import_module("langgraph" + ".graph")`` is NOT caught by
+    this either, by the way - string concatenation defeats it - which is
+    exactly why :func:`test_no_module_outside_the_agent_layer_ever_loads_langgraph_at_runtime`
+    is the real, load-bearing check and this one is a cheap first line only.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    targets: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = None
+        if isinstance(node.func, ast.Name):
+            name = node.func.id
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "import_module":
+            name = "import_module"
+        if name not in ("__import__", "import_module"):
+            continue
+        if (
+            node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            targets.add(node.args[0].value)
+    return targets
+
+
+def test_no_module_outside_the_agent_layer_imports_langgraph():
+    """P3-09: LangGraph is confined to earth_agent.agent, the way a framework
+    adopted "around" the numeric core (ADR 0010) must be. This is the same
+    rule the test above checks for the engine specifically, widened to every
+    other package - registry, data, and the top-level modules - now that a
+    second framework dependency exists in the repo for the first time."""
+    src = REPO / "src" / "earth_agent"
+    for path in src.rglob("*.py"):
+        if path.relative_to(src).parts[0] == "agent":
+            continue
+        for module in _imports(path, module_level_only=False):
+            assert module.split(".")[0] not in _FORBIDDEN_FRAMEWORK_ROOTS, (path, module)
+        for target in _dynamic_import_calls(path):
+            assert target.split(".")[0] not in _FORBIDDEN_FRAMEWORK_ROOTS, (path, target)
+
+
+def test_no_module_outside_the_agent_layer_ever_loads_langgraph_at_runtime():
+    """The real check: actually import every module in engine/registry/data and
+    the top-level package, and confirm none of them pulls langgraph/langchain
+    in as a side effect - static AST scanning cannot see a dynamic import
+    built from a non-literal string (string concatenation, a variable,
+    ``getattr``...), so this is the check that cannot be evaded by
+    construction, only by not importing the module at all (which the scan
+    directly above still catches for a *named* file).
+
+    Run in a fresh subprocess, deliberately: this test file's own suite
+    already imports ``tests.test_orchestrate``, which imports ``langgraph``
+    for its own, legitimate reason (testing the orchestration layer itself).
+    Checking ``sys.modules`` in that same process would see langgraph there
+    for a reason that has nothing to do with whether *this* sweep's imports
+    caused it - found while writing this test, not by adversarial review:
+    the first version of this check passed in isolation and failed inside
+    the full suite, for exactly that cross-test contamination reason.
+    """
+    import subprocess
+    import sys
+
+    script = (
+        "import importlib, pkgutil, sys\n"
+        "import earth_agent, earth_agent.data, earth_agent.engine, earth_agent.registry\n"
+        "for package in (earth_agent, earth_agent.engine, earth_agent.registry, earth_agent.data):\n"
+        "    for _finder, name, _is_pkg in pkgutil.walk_packages(\n"
+        "        package.__path__, prefix=f'{package.__name__}.'\n"
+        "    ):\n"
+        "        if name.split('.')[1:2] == ['agent']:\n"
+        "            continue\n"
+        "        importlib.import_module(name)\n"
+        "print(','.join(sorted({m.split('.')[0] for m in sys.modules})))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", script],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded_roots = set(result.stdout.strip().split(","))
+    assert not (loaded_roots & _FORBIDDEN_FRAMEWORK_ROOTS), (
+        loaded_roots & _FORBIDDEN_FRAMEWORK_ROOTS
+    )
+
+
 def test_the_import_checker_sees_relative_imports():
     """A layering test that cannot see ``from ..agent import x`` checks nothing."""
     node = ast.parse("from ..agent.schema import Query").body[0]

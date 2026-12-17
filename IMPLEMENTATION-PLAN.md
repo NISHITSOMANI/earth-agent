@@ -228,9 +228,60 @@ Task line format (used by the issue script):
 - [x] **P3-06** | agent | Number guard: any number in prose that is not in the computed results fails the answer | 1.5d | P3-05 | Tests inject invented numbers and all are rejected
 - [x] **P3-07** | agent | End-to-end CLI and evaluation harness over the gold questions | 2d | P3-02, P3-05, P0-08 | One command runs all gold questions and prints accuracy and refusal metrics
 - [x] **P3-08** | agent | Latency profiling and optimization on your CPU | 2d | P3-07 | Median < 60 s and p95 < 90 s on the gold set; hot spots documented (MET: p95 ~0.5-0.7s, ~100x+ margin - see ADR 0028)
-- [ ] **P3-09** | agent | LangGraph orchestration: clarification interrupt, verify-repair cycle, checkpointed state | 3d | P3-05, P3-06 | Ambiguous district (5 names are duplicated across states) interrupts and resumes with state intact; failed verification routes to repair or refusal; checkpoints serve as the audit trail (ADR 0010)
+- [x] **P3-09** | agent | LangGraph orchestration: clarification interrupt, verify-repair cycle, checkpointed state | 3d | P3-05, P3-06 | Ambiguous district (5 names are duplicated across states) interrupts and resumes with state intact; failed verification routes to repair or refusal; checkpoints serve as the audit trail (ADR 0010) — `agent/orchestrate.py`, `langgraph==1.3.4`; a real Aurangabad clarify-then-resume round-trips across two independently opened `SqliteSaver`s on the same file (simulating two processes); verify/compose failure takes a real, distinct "repair/refuse" edge, honestly left as refusal-only since no repair strategy exists yet; extended layering test (static + a genuine runtime import sweep) confirms LangGraph never loads outside `agent/`; ADR 0029
 
 **Exit gate G3:** ≥ 90% numeric accuracy and ≥ 90% correct refusals on the 20 gold questions; number guard has zero known bypasses; an ambiguous district clarifies rather than guesses; **no module outside `earth_agent.agent` imports LangGraph**, so the numeric path stays framework-free (ADR 0010).
+
+> **G3 ASSESSED 2026-12-17: all 9 tasks complete (P3-01/P3-02 cut per the dashboard note — `planner.py`/`schema.py`
+> already existed from P0-07/P2-01). Two of four criteria PASSED; one is honestly UNMET on today's evidence; one
+> PASSED with a caveat closed by this task's own review.**
+>
+> **Refusal accuracy: PASSED.** 100% (8/8) on the gold refusal set (`tools/eval_gold.py`, P3-07) — every refusal
+> reaches the matching `reason_code`, every required word, a real suggested alternative.
+>
+> **Numeric accuracy: NOT MET — honestly, not fudged.** `gold_v0.yaml` carries an independently-verified
+> `expect.value` for exactly one answerable item (G01); the rest are `value: null` pending P5-01's benchmark. One
+> correct answer is not a 90% measurement of anything; P3-07's harness says so explicitly rather than reporting a
+> 100%-of-one number as if it met the bar. This is the one gate criterion Phase 3 cannot close by itself — it needs
+> P5-01's independent gold values, which is out of this phase's scope by design (`gold_v0.yaml`'s own header says
+> so from P0-08 onward).
+>
+> **Number guard: PASSED, zero known bypasses.** P3-06's own adversarial review found three real Unicode-based
+> bypasses (superscript/circled digits outside `\d`'s matched category; zero-width-space and bidi-override
+> characters splitting or reordering digits from separate real facts into an unlisted number) and closed all three
+> with an unconditional pre-check rejecting invisible/bidi-control/non-ASCII-numeric characters anywhere in
+> composed prose, each pinned by a regression test. This task's own review re-attempted a bypass from a different
+> angle (resuming a clarification, forcing a compose failure) and found none.
+>
+> **Ambiguous district clarifies rather than guesses: PASSED.** `decide()` already returned `Outcome.CLARIFY`
+> rather than guessing (P3-04); this task proves the full human-in-the-loop round trip actually works end to end —
+> a real "What was the rainfall in Aurangabad during the 2023 monsoon?" interrupts with the resolver's own
+> `Clarification` (not a paraphrase), and resuming with the Maharashtra candidate's index reaches a real composed
+> answer ("Chhatrapati Sambhajinagar, Maharashtra ... 655.04 mm"), proven across two independently-opened
+> `SqliteSaver` checkpointers on the same file (simulating separate processes, not just one Python session holding
+> live objects). Adversarial review found and closed a real gap here too: `Command(resume=True)` previously passed
+> Python's own `isinstance(x, int)` (bool is an int subclass) and silently landed on index 1; fixed with an
+> explicit bool exclusion, pinned by a regression test, alongside a separate fix for an unhandled `KeyError` when
+> resuming a thread that was never started.
+>
+> **No module outside `earth_agent.agent` imports LangGraph: PASSED, with the enforcement itself strengthened.**
+> Adversarial review built a working bypass by hand — `importlib.import_module("langgraph" + ".graph")` placed in
+> `earth_agent.data` — and confirmed BOTH existing AST-based layering tests passed anyway, since neither can see a
+> dynamic import. No such bypass exists anywhere in the repo today (confirmed by grep and by a real runtime import
+> sweep), but the enforcement mechanism had a real hole for the one invariant this whole task exists to guarantee.
+> Closed two ways: an AST check for `importlib.import_module`/`__import__` calls naming a forbidden root, and —
+> the load-bearing fix, since string-built import targets defeat even that —
+> `test_no_module_outside_the_agent_layer_ever_loads_langgraph_at_runtime`, which actually imports every module
+> under `engine`/`registry`/`data`/the top-level package in one process and asserts `langgraph`/`langchain` never
+> appear in `sys.modules` afterward.
+>
+> Every Phase 3 module that touches a number or a refusal reason was reviewed by three independent adversarial
+> lenses before commit (ADRs 0023–0029); together they found and fixed real defects in every one of the nine
+> tasks — among them a latency-check bug that would have silently allowed a too-recent rainfall query past the
+> refusal engine (P3-04), a self-contradictory anomaly sentence from independently-rounded numbers (P3-05), the
+> three number-guard bypasses above (P3-06), a mis-keyed anomaly accuracy check that would have silently corrupted
+> the one real accuracy statistic once P5-01 lands (P3-07), and the resume/layering gaps above (P3-09). Each ADR's
+> "Found by adversarial review" section is the exact count and fix for its task.
 
 ### Phase 4 — API and web app (weeks 16–21)
 

@@ -78,6 +78,7 @@ __all__ = [
     "Decision",
     "Outcome",
     "decide",
+    "resume_clarified",
 ]
 
 CODE_FUTURE_DATE = "future_date"
@@ -134,8 +135,10 @@ class Outcome(StrEnum):
 class Decision:
     """What the refusal engine decided, and everything downstream needs to act on it.
 
-    Exactly one of ``spec`` (ALLOW) and ``clarification`` (CLARIFY) is set;
-    neither is set for REFUSE.
+    ``clarification`` is set only for CLARIFY. ``spec`` is set for ALLOW
+    (the resolved request) and, as of P3-09, also for CLARIFY (the
+    not-yet-resolved request the ambiguous name came from, needed to resume
+    via :func:`resume_clarified`). Neither is set for REFUSE.
     """
 
     outcome: Outcome
@@ -420,6 +423,15 @@ def decide(question: str, today: dt.date | None = None) -> Decision:
             reason_code=resolution.code,
             message=resolution.message,
             clarification=resolution.clarification,
+            # Also carried on CLARIFY, as of P3-09: a caller that interrupts
+            # here (the whole reason CLARIFY exists, per ADR 0010) needs the
+            # spec the ambiguous name came from in order to resume, via
+            # :func:`resume_clarified`, once a human has picked a candidate.
+            # Without it, resuming would have to re-parse the original
+            # question from scratch - redoing work this function already
+            # did, and risking a different spec if the clock or the parser's
+            # rules changed between the interrupt and the resume.
+            spec=spec,
         )
 
     if resolution.code == "sub_grid_scale":
@@ -481,3 +493,63 @@ def decide(question: str, today: dt.date | None = None) -> Decision:
     if resolution.clarification is not None and resolution.clarification.options:
         alternative = "did you mean " + resolution.clarification.options[0].label + "?"
     return _refuse(resolution.code or CODE_REGION_NOT_FOUND, message, alternative)
+
+
+def resume_clarified(spec: QuerySpec, chosen_region: Region) -> Decision:
+    """Re-decide ``spec`` with its ambiguous region replaced by one the user picked.
+
+    Exists for P3-09's orchestration layer: a :data:`Outcome.CLARIFY` decision
+    carries the original, still-ambiguous :class:`QuerySpec` only inside its
+    own :class:`~earth_agent.engine.regions.Clarification` (as the question
+    text and candidate list), not as a spec a caller can mutate and resubmit.
+    The orchestrator holds the pre-clarification ``spec`` itself (from the
+    state it checkpointed before interrupting) and a :class:`~earth_agent.engine.regions.Candidate`
+    the human chose; ``chosen_region`` is that candidate's own
+    ``.to_region()`` - never hand-typed, so this function can only ever
+    resolve to the exact place the candidate names, not a fresh guess.
+
+    Runs every clock-independent rule again (``QuerySpec`` revalidates on
+    ``model_copy``) and resolves the new region exactly as :func:`decide`
+    would have, including the possibility - unlikely, since the candidate
+    came from the resolver's own index, but not impossible if the gazetteer
+    changed between the interrupt and the resume - that it is itself
+    unresolvable. This function never trusts "the candidate must resolve"
+    as an assumption; it re-checks, the same way the first resolution was
+    checked.
+
+    **This function does not itself check that ``chosen_region`` was one of
+    the places the original clarification actually offered** - it resolves
+    whatever region it is given, on that region's own merits. "Never a fresh
+    guess" above describes the composition this module's one real caller
+    (``orchestrate.decide_node``) builds: it selects ``chosen_region`` from
+    ``decision.clarification.options`` by a validated index, so only an
+    offered candidate ever reaches here. A caller that invokes this function
+    directly, bypassing that selection, is responsible for making the same
+    guarantee itself - adversarial review confirmed calling this with an
+    unrelated, never-offered district resolves to that district "cleanly",
+    which is correct behaviour for an arbitrary ``Region`` but would be a
+    silent substitution if the caller's own offered-candidate check were
+    missing or wrong. Found by review; recorded here rather than changed,
+    because enforcing it inside this function would need it to also accept
+    and check against the whole candidate list, which is more coupling than
+    "resolve this region" should need - the one caller that exists already
+    enforces it, correctly, before calling in.
+    """
+    new_spec = spec.model_copy(update={"region": chosen_region})
+    resolution = resolve_region(new_spec.region)
+    if resolution.status is Status.RESOLVED:
+        region = resolution.region
+        assert region is not None
+        return Decision(Outcome.ALLOW, spec=new_spec, caveat_codes=region.caveats)
+    if resolution.status is Status.AMBIGUOUS:
+        assert resolution.clarification is not None
+        return Decision(
+            Outcome.CLARIFY,
+            reason_code=resolution.code,
+            message=resolution.message,
+            clarification=resolution.clarification,
+        )
+    alternative = "name a specific Indian district or state, spelled as it appears officially"
+    if resolution.clarification is not None and resolution.clarification.options:
+        alternative = "did you mean " + resolution.clarification.options[0].label + "?"
+    return _refuse(resolution.code or CODE_REGION_NOT_FOUND, resolution.message, alternative)
