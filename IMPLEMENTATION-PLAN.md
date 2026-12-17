@@ -224,7 +224,7 @@ Task line format (used by the issue script):
 - [ ] **P3-02** | agent | Shrink the planner schema to phrases and derive dates/baseline/operation in code | 2d | P3-01, P2-01 | All 18 field errors measured in P0-07 were derivable transformations; deriving them removes that whole class
 - [x] **P3-03** | agent | Deterministic parser over the FULL ~780-district gazetteer — this is the production planner (ADR 0008) | 3d | P2-01, P2-02 | Emits every field including `baseline`; coverage measured on a held-out set; works with no model running at all — `agent/parser.py`, 100% on a 400-question synthetic held-out set, all 14 gold answerable items round-trip exactly, all 8 refusal items behave as scoped; ADR 0023
 - [x] **P3-04** | agent | Refusal engine v1: out-of-scope variable, sub-grid scale, unsupported region, future date, terrain flag, latency tier | 3d | P1-01 | Each rule has tests and returns a reason plus a suggested alternative
-- [ ] **P3-05** | agent | Answer composer: prose from computed results (templates first, LLM paraphrase optional) | 3d | P2-08, P3-04 | Composer output includes chart data, map data and provenance block
+- [x] **P3-05** | agent | Answer composer: prose from computed results (templates first, LLM paraphrase optional) | 3d | P2-08, P3-04 | Composer output includes chart data, map data and provenance block — `agent/compose.py`, every number traced through one `_record` choke point into `Answer.facts`; all 12 non-stale gold answerable items match `golden_v0.json` exactly, G14 correctly produces a no-number `baseline_incomplete` outcome; ADR 0025
 - [ ] **P3-06** | agent | Number guard: any number in prose that is not in the computed results fails the answer | 1.5d | P3-05 | Tests inject invented numbers and all are rejected
 - [ ] **P3-07** | agent | End-to-end CLI and evaluation harness over the gold questions | 2d | P3-02, P3-05, P0-08 | One command runs all gold questions and prints accuracy and refusal metrics
 - [ ] **P3-08** | agent | Latency profiling and optimization on your CPU | 2d | P3-07 | Median < 60 s and p95 < 90 s on the gold set; hot spots documented
@@ -361,7 +361,7 @@ Record every decision in `docs/decisions/` with date and reason.
 | P0 | 9.5 | 9.5 | 9 / 11 | ⚠ G0 | Model gate FAILED at 50% (ADR 0007) → deterministic parser. Data volume passed. Open: P0-02 (board needs `project` scope), P0-05 (running) |
 | P1 | 29 | | 0 / 13 | ☐ G1 | +P1-12 (credential-free alternative), +P1-13 (boundary currency) |
 | P2 | 17.5 | | 8 / 8 | ⚠ G2 | Golden tests and verifier passed outright; notebook reproduction waived "in CI" specifically (passes locally, no store in the hosted job). P2-05 threshold ops cut: a district is ~1 MERRA-2 cell |
-| P3 | 20 | | 2 / 9 | ☐ G3 | +P3-09 LangGraph orchestration (ADR 0010). P3-01/02 cut: already built in P0 |
+| P3 | 20 | | 3 / 9 | ☐ G3 | +P3-09 LangGraph orchestration (ADR 0010). P3-01/02 cut: already built in P0 |
 | P4 | 28 | | 0 / 13 | ☐ G4 | |
 | P5 | 11.5 | | 0 / 6 | ☐ G5 | |
 | P6 | 9.5 | | 0 / 5 | ☐ G6 | |

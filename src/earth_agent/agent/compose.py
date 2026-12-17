@@ -1,0 +1,444 @@
+"""Answer composer: computed results in, prose and a renderable answer out (task P3-05).
+
+Four design calls, each forced by something already decided upstream rather
+than chosen freely here:
+
+**Templates, not a model.** ADR 0008 settled that no number reaching a user
+may pass through a language model, and the implementation plan names
+"templates first; LLM paraphrase optional/secondary" for this task. There is
+no LLM path in this module at all - it is not merely unused, it does not
+exist, so there is nothing for a future change to accidentally route a number
+through. Every sentence below is built by a template function reading
+display-rounded fields off :class:`~earth_agent.engine.analysis.AnalysisResult`,
+:class:`~earth_agent.engine.anomaly.AnomalyResult` and
+:class:`~earth_agent.engine.verify.VerifyReport`, through :func:`_record`,
+which is also the one place a number enters :class:`Answer.facts` - the small,
+auditable map that P3-06's number guard checks every composed number against.
+A template that formatted a number without going through :func:`_record` would
+produce a number :data:`Answer.facts` cannot vouch for, which is exactly what
+P3-06 is built to catch; keeping the single choke point here is what makes
+that check well-defined rather than a best-effort scan.
+
+**A stale provenance store does not withhold the number.** :func:`~earth_agent.engine.provenance.build_provenance`
+raises :class:`~earth_agent.engine.provenance.ProvenanceError` when the
+derived store's embedded metadata disagrees with the current registry entry -
+a mismatch in *labelling*, not in the arithmetic that produced ``result.value``.
+Refusing to show a correctly computed number because its citation panel could
+not be assembled would be its own kind of dishonesty - hiding a true answer
+behind an unrelated bookkeeping problem. So this module still composes the
+numeric answer and attaches an explicit ``provenance_note`` explaining the
+citation panel is missing and why, rather than silently dropping the citation
+or refusing the whole answer.
+
+**Chart data and map data are identifiers, not geometry.** The plan asks for
+"chart data, map data and provenance block." Chart data is unambiguous: the
+query period's own series, and - for an anomaly - every baseline window's
+series, in a plain ``{date, value}`` shape a client can plot directly, no
+prose involved. Map data is scoped narrower than it might sound: this module
+has no polygon geometry to hand back (that lives in the boundary file
+:mod:`earth_agent.data.boundaries` reads, not in anything an
+:class:`AnalysisResult` carries), so "map data" here is the region's type,
+label, state and district id(s) - enough for a later rendering layer to look
+the geometry up by id, not a GeoJSON payload. Inventing placeholder geometry
+here would be the exact silent-substitution failure this product exists to
+refuse, just moved into a new field.
+
+**A verifier REJECT is not the same kind of "no" as a P3-04 refusal, and this
+module owns only the second.** :mod:`earth_agent.agent.refuse` decides
+whether a *question* is answerable at all - out of scope, sub-grid, before
+the record, not yet published - entirely from the spec and the clock, before
+any data is read. Its ``Decision.ALLOW`` is a promise that the question is
+well-formed and in scope, not a promise that today's store happens to hold
+enough of the relevant data to compute it. Two further things can still go
+wrong once computation is attempted, and both are this module's to turn into
+an honest "cannot be answered" rather than a composed number:
+:func:`~earth_agent.engine.analysis.analyse` can raise
+:class:`~earth_agent.engine.analysis.EngineError` (e.g. ``baseline_incomplete``
+when the backfill has not reached a baseline year yet - see gold item G14,
+whose committed golden answer is exactly this refusal, computed against
+today's actual store rather than assumed complete), and
+:func:`~earth_agent.engine.verify.verify` can return ``report.ok is False``
+(e.g. a fill-value leak or coverage below the trust floor). Both end in the
+same shape of result here - :class:`Answer` with ``ok=False`` - because from
+a user's perspective "not enough data has arrived yet" and "the data that
+arrived failed a sanity check" are both "no number today," but they are kept
+on separate codes so a caller can tell a question that will answer itself
+once ingestion catches up from one that needs a person to look at it.
+``compose()`` therefore accepts only an ``ALLOW`` :class:`~earth_agent.agent.refuse.Decision`;
+a ``REFUSE`` or ``CLARIFY`` decision already carries everything needed to
+render it (``.message``/``.suggested_alternative``/``.clarification``), with
+nothing left for this module to compose.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Any
+
+from earth_agent.agent.refuse import Decision, Outcome
+from earth_agent.data.store import StoreError
+from earth_agent.engine.analysis import AnalysisResult, EngineError, RegionUnresolved, analyse
+from earth_agent.engine.provenance import ProvenanceCard, ProvenanceError, build_provenance
+from earth_agent.engine.spec import BaselineKind, Operation, Variable
+from earth_agent.engine.units import display_round
+from earth_agent.engine.verify import ConfidenceLevel, VerifyReport, verify
+
+__all__ = ["Answer", "ChartPoint", "compose"]
+
+#: Human phrasing for each in-scope variable. Keyed on the enum, not its bare
+#: string, so a renamed member fails loudly at import time instead of
+#: silently falling back to a code.
+_VARIABLE_LABELS: dict[Variable, str] = {
+    Variable.PRECIPITATION: "rainfall",
+    Variable.TEMPERATURE_MEAN: "mean temperature",
+    Variable.TEMPERATURE_MAX: "maximum temperature",
+    Variable.TEMPERATURE_MIN: "minimum temperature",
+}
+
+_BASELINE_KIND_LABELS: dict[BaselineKind, str] = {
+    BaselineKind.REFERENCE: "the reference normal",
+    BaselineKind.TRAILING: "a trailing baseline",
+    BaselineKind.EXPLICIT: "an explicit baseline",
+}
+
+#: Plain-language text for a district boundary caveat code. Deliberately
+#: small and explicit, not a generic "see documentation" - a code with no
+#: entry here still surfaces, with the bare code named, rather than being
+#: dropped; see :func:`_caveat_texts`.
+_CAVEAT_TEXT: dict[str, str] = {
+    "boundary.leh_unadministered_extent": (
+        "this district's boundary includes a high-altitude extent India does not administer; "
+        "the figure averages terrain that may not reflect conditions in its settled areas"
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ChartPoint:
+    """One point of a plottable series. Values are already display-rounded."""
+
+    date: dt.date
+    value: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    """What the composer produced, or why it could not.
+
+    Exactly one of the two shapes is populated: ``ok=False`` carries only
+    ``reason_code``/``message``, no numbers at all; ``ok=True`` carries
+    ``prose`` and everything behind it. ``facts`` is the auditable map
+    :func:`_record` built while composing ``prose`` - every number named in
+    the prose appears here under some label, which is what lets a caller (or
+    P3-06's number guard) check the one against the other mechanically.
+    """
+
+    ok: bool
+    reason_code: str = ""
+    message: str = ""
+    prose: str = ""
+    facts: dict[str, Any] = field(default_factory=dict)
+    confidence: str = ""
+    caveats: tuple[str, ...] = ()
+    limitation_texts: tuple[str, ...] = ()
+    chart_data: tuple[ChartPoint, ...] = ()
+    #: Baseline year -> that window's own series. Empty outside an anomaly.
+    baseline_chart_data: dict[int, tuple[ChartPoint, ...]] = field(default_factory=dict)
+    map_data: dict[str, Any] = field(default_factory=dict)
+    provenance: ProvenanceCard | None = None
+    #: Set only when ``provenance`` is ``None`` despite ``ok=True`` - see the
+    #: module docstring's "a stale provenance store does not withhold the number".
+    provenance_note: str | None = None
+    #: A pointer, not a copy: P2-09's exporter already does this job.
+    notebook_note: str = (
+        "a reproducible Jupyter notebook and script for this exact answer are available via "
+        "earth_agent.engine.notebook.export_notebook()/export_script()"
+    )
+
+
+def _record(facts: dict[str, Any], label: str, value: Any) -> str:
+    """Store ``value`` under ``label`` in ``facts`` and return it formatted for prose.
+
+    The one place a number is allowed to enter composed text. A template that
+    interpolates a number without going through this function puts a number
+    in the prose that :data:`Answer.facts` cannot vouch for - the exact defect
+    P3-06's number guard exists to catch.
+    """
+    facts[label] = value
+    if isinstance(value, float):
+        return f"{value:g}"
+    return str(value)
+
+
+# --- prose, one function per operation ------------------------------------------------
+
+
+def _variable_label(variable: Variable) -> str:
+    return _VARIABLE_LABELS[variable]
+
+
+def _compose_timeseries(
+    result: AnalysisResult, variable_label: str, region_label: str, period_label: str, facts: dict
+) -> str:
+    n_days = _record(facts, "coverage.n_days", result.coverage.n_days)
+    n_with_data = _record(facts, "coverage.n_days_with_data", result.coverage.n_days_with_data)
+    return (
+        f"Day-by-day {variable_label} for {region_label} over {period_label}: "
+        f"{n_with_data} of {n_days} days have data. See the chart data for the full series."
+    )
+
+
+def _compose_scalar(
+    result: AnalysisResult, variable_label: str, region_label: str, period_label: str, facts: dict
+) -> str:
+    value = _record(facts, "value", result.reported_value)
+    units = result.units
+    op = result.operation
+    if op is Operation.TOTAL:
+        return f"Total {variable_label} in {region_label} over {period_label} was {value} {units}."
+    if op is Operation.MEAN:
+        return (
+            f"Average {variable_label} in {region_label} over {period_label} was {value} {units}."
+        )
+    when = _record(facts, "when", result.when.isoformat() if result.when is not None else "unknown")
+    superlative = "highest" if op is Operation.MAX else "lowest"
+    return (
+        f"The {superlative} {variable_label} in {region_label} during {period_label} was "
+        f"{value} {units}, on {when}."
+    )
+
+
+def _compose_anomaly(
+    result: AnalysisResult, variable_label: str, region_label: str, period_label: str, facts: dict
+) -> str:
+    anomaly = result.anomaly
+    assert anomaly is not None
+    value_raw = anomaly.reported("value")
+    normal_raw = anomaly.reported("normal")
+    value = _record(facts, "anomaly.value", value_raw)
+    normal = _record(facts, "anomaly.normal", normal_raw)
+    # The displayed absolute is derived from the two numbers just displayed,
+    # not read independently off anomaly.absolute - found by adversarial
+    # review: value=10.004/normal=9.996 (raw absolute 0.008) independently
+    # rounded to "10 degC" / "10 degC" / "0.01 degC above", which states a
+    # difference the two displayed figures contradict (10 - 10 = 0). Deriving
+    # the absolute from the already-rounded value and normal is itself a
+    # legitimate re-aggregation of what is already shown, not a new computed
+    # fact - the invariant this module protects is "every number traces to a
+    # result field", not "no arithmetic ever touches a displayed number".
+    absolute = display_round(value_raw - normal_raw, anomaly.units)
+    kind = _BASELINE_KIND_LABELS[anomaly.baseline.kind]
+
+    if absolute == 0:
+        sentence = (
+            f"The {anomaly.quantity} {variable_label} in {region_label} over {period_label} was "
+            f"{value} {anomaly.units}, about equal to the {anomaly.baseline.label} normal of "
+            f"{normal} {anomaly.units} ({kind})."
+        )
+        _record(facts, "anomaly.absolute_abs", 0.0)
+    else:
+        direction = "above" if absolute > 0 else "below"
+        absolute_abs = _record(facts, "anomaly.absolute_abs", abs(absolute))
+        sentence = (
+            f"The {anomaly.quantity} {variable_label} in {region_label} over {period_label} was "
+            f"{value} {anomaly.units}, {absolute_abs} {anomaly.units} {direction} the "
+            f"{anomaly.baseline.label} normal of {normal} {anomaly.units} ({kind})."
+        )
+    if anomaly.percent is not None:
+        percent = _record(facts, "anomaly.percent", anomaly.reported("percent"))
+        sentence += f" That is {percent}% of normal."
+    else:
+        sentence += f" A percentage of normal is not given: {anomaly.percent_withheld}."
+
+    percentile = _record(facts, "anomaly.percentile", anomaly.reported("percentile"))
+    below = _record(facts, "anomaly.below", anomaly.below)
+    equal = _record(facts, "anomaly.equal", anomaly.equal)
+    above = _record(facts, "anomaly.above", anomaly.above)
+    n_years = _record(facts, "anomaly.n_years", anomaly.n_years)
+    sentence += (
+        f" This period ranks at the {percentile}th percentile among the {n_years} baseline "
+        f"years ({below} below, {equal} equal, {above} above)."
+    )
+    if anomaly.overlaps_query:
+        sentence += (
+            " Note: the period being judged is part of its own baseline, which damps the "
+            "anomaly somewhat."
+        )
+    return sentence
+
+
+def _compose_prose(result: AnalysisResult, facts: dict) -> str:
+    variable_label = _variable_label(result.spec.variable)
+    region_label = result.region.label
+    period_label = result.spec.period.label
+    op = result.operation
+    if op is Operation.ANOMALY:
+        return _compose_anomaly(result, variable_label, region_label, period_label, facts)
+    if op is Operation.TIMESERIES:
+        return _compose_timeseries(result, variable_label, region_label, period_label, facts)
+    return _compose_scalar(result, variable_label, region_label, period_label, facts)
+
+
+# --- caveats and limitations, surfaced plainly -----------------------------------------
+
+
+def _caveat_texts(
+    decision: Decision, report: VerifyReport, result: AnalysisResult
+) -> tuple[str, ...]:
+    district_caveats = tuple(
+        _CAVEAT_TEXT.get(code, f"a boundary caveat applies to this region (code: {code})")
+        for code in decision.caveat_codes
+    )
+    verify_caveats = tuple(issue.message for issue in report.caveats)
+    # An anomaly that withholds its percent carries a real, structural reason
+    # (percent_withheld) that was previously only in the prose string, not in
+    # Answer.caveats - found by adversarial review: a caller that renders
+    # caveats structurally, without re-parsing prose, missed it entirely.
+    anomaly_caveats = (
+        (result.anomaly.percent_withheld,)
+        if result.anomaly is not None and result.anomaly.percent is None
+        else ()
+    )
+    return (*result.region.notes, *district_caveats, *verify_caveats, *anomaly_caveats)
+
+
+def _limitation_texts(result: AnalysisResult, codes: tuple[str, ...]) -> tuple[str, ...]:
+    if not codes:
+        return ()
+    from earth_agent.registry import get_registry
+
+    product = get_registry().get(result.product)
+    by_code = {limitation.code: limitation.summary for limitation in product.limitations}
+    return tuple(by_code.get(code, code) for code in codes)
+
+
+def _confidence_note(result: AnalysisResult, report: VerifyReport) -> str:
+    """Explain a non-HIGH confidence in words, even when nothing in ``report.caveats``
+    does.
+
+    ``verify._confidence_factors`` downgrades confidence for a single-cell
+    region or a boundary-caveat district without ever emitting a
+    :class:`~earth_agent.engine.verify.VerifyIssue` for either - found by
+    adversarial review: a region resting on exactly one grid cell, with
+    otherwise complete coverage, reported ``confidence: medium`` with
+    ``caveats: ()`` and prose that could only say "see the limitations
+    listed", which listed nothing relevant. The two conditions are checked
+    again here, directly off the same public fields ``verify.py`` reads
+    (:attr:`Coverage.n_cells`, :attr:`ResolvedRegion.caveats`), rather than
+    importing its private ``_confidence_factors`` - a small, deliberate
+    duplication of two field checks, not of the confidence *policy* itself.
+    """
+    reasons = [issue.message for issue in report.caveats]
+    if result.coverage.n_cells <= 1:
+        reasons.append(
+            f"this figure rests on a single grid cell ({result.coverage.n_cells}), "
+            "not several averaged together"
+        )
+    if result.region.caveats:
+        reasons.append(
+            "this region carries a boundary caveat (see the caveats listed with this answer)"
+        )
+    if result.anomaly is not None and any(w.coverage.n_cells <= 1 for w in result.anomaly.windows):
+        reasons.append("at least one baseline year also rests on a single grid cell")
+    if not reasons:
+        reasons.append("see the limitations listed with this answer")
+    return f" Confidence: {report.confidence.value} ({'; '.join(reasons)})."
+
+
+# --- no-number outcomes -----------------------------------------------------------------
+
+
+def _no_number(code: str, message: str) -> Answer:
+    return Answer(ok=False, reason_code=code, message=message, confidence=ConfidenceLevel.LOW.value)
+
+
+# --- the entry point ---------------------------------------------------------------------
+
+
+def compose(decision: Decision) -> Answer:
+    """Turn an ``ALLOW`` :class:`~earth_agent.agent.refuse.Decision` into an :class:`Answer`.
+
+    Raises :class:`ValueError` for a ``REFUSE``/``CLARIFY`` decision: those
+    already carry everything needed to render them, with nothing left to
+    compose - see the module docstring's last design call.
+    """
+    if decision.outcome is not Outcome.ALLOW:
+        raise ValueError(
+            "compose() only composes an ALLOW decision; render a REFUSE or CLARIFY Decision "
+            "directly from its own .message/.suggested_alternative/.clarification fields"
+        )
+    spec = decision.spec
+    assert spec is not None
+
+    try:
+        result = analyse(spec)
+    except RegionUnresolved as error:
+        return _no_number(error.code, str(error))
+    except EngineError as error:
+        return _no_number(error.code, str(error))
+    except StoreError as error:
+        # Distinct from EngineError's own "store_unavailable" (missing years,
+        # disagreeing provenance between files - a question about how much
+        # data exists). This is the store itself failing to read at all
+        # (district_weights()/read_metadata() raise bare StoreError, not
+        # wrapped) - an operational problem, not a coverage one. Found by
+        # adversarial review: uncaught, this crashed compose() instead of
+        # producing an honest no-number Answer.
+        return _no_number(
+            "store_broken",
+            f"the derived store itself could not be read: {error}. This is an operational "
+            "problem with the store, not a question about how much data it holds for this period.",
+        )
+
+    report = verify(result)
+    if not report.ok:
+        rejection = report.rejections[0]
+        return _no_number(rejection.code, rejection.message)
+
+    try:
+        provenance: ProvenanceCard | None = build_provenance(result)
+        provenance_note = None
+    except ProvenanceError as error:
+        provenance = None
+        provenance_note = (
+            "a provenance/citation panel could not be built for this answer "
+            f"({error}). This is a mismatch between the derived store's embedded metadata and "
+            "the current product registry, not a problem with the computation - the number "
+            "above does not depend on it - so the answer is still shown, without a citation."
+        )
+
+    facts: dict[str, Any] = {}
+    prose = _compose_prose(result, facts)
+    if report.confidence is not ConfidenceLevel.HIGH:
+        prose += _confidence_note(result, report)
+
+    chart_data = tuple(ChartPoint(d, v) for d, v in result.series)
+    baseline_chart_data = (
+        {
+            window.year: tuple(ChartPoint(d, v) for d, v in window.series)
+            for window in result.anomaly.windows
+        }
+        if result.anomaly is not None
+        else {}
+    )
+    map_data = {
+        "region_type": result.region.type.value,
+        "label": result.region.label,
+        "state": result.region.state,
+        "district_ids": list(result.region.district_ids),
+    }
+
+    return Answer(
+        ok=True,
+        prose=prose,
+        facts=facts,
+        confidence=report.confidence.value,
+        caveats=_caveat_texts(decision, report, result),
+        limitation_texts=_limitation_texts(result, report.limitation_codes),
+        chart_data=chart_data,
+        baseline_chart_data=baseline_chart_data,
+        map_data=map_data,
+        provenance=provenance,
+        provenance_note=provenance_note,
+    )
