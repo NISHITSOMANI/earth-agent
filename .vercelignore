@@ -2,11 +2,13 @@
 # unless re-included below. The derived store is NOT uploaded: it does not fit
 # the 225 MB function, so the API reads it on demand from the published
 # release (ADR 0036, tools/publish_store.py). No data/ directory ships at all.
+# pyproject.toml is deliberately NOT uploaded: when present, Vercel installs
+# its dependencies (the three base packages) instead of requirements.txt, and
+# the function then fails with "No module named 'fastapi'" (first preview).
 /*
 !/api
 !/src
 !/frontend
-!/pyproject.toml
 !/requirements.txt
 !/vercel.json
 !/.python-version

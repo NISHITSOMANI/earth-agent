@@ -16,6 +16,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 os.environ.setdefault("EARTH_AGENT_DATA_DIR", "/tmp/earth-agent-data")
+# pyproject.toml is not uploaded (see .vercelignore), so the repository-root
+# lookup cannot use it as a marker; name the registry's location outright.
+os.environ.setdefault(
+    "EARTH_AGENT_REGISTRY_DIR", str(ROOT / "src" / "earth_agent" / "registry" / "products")
+)
 
 from earth_agent.api.app import create_app  # noqa: E402
 
