@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 
 import { useAuth } from "../lib/auth";
 import { Button } from "./ui";
+import { WakeBanner } from "./WakeBanner";
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -32,6 +33,7 @@ export function Layout() {
         </div>
       </header>
       <main id="main" className="app-main">
+        <WakeBanner />
         <Outlet />
       </main>
       <footer className="app-footer">

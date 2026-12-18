@@ -66,6 +66,7 @@ class SqlJobStore:
                 insert(jobs).values(
                     id=job.id,
                     owner_id=job.owner_id,
+                    client_request_id=job.client_request_id,
                     status=job.status.value,
                     document=job_to_document(job),
                     created_at=job.created_at,
@@ -73,6 +74,15 @@ class SqlJobStore:
                 )
             )
             audit(connection, "job.submitted", user_id=job.owner_id, subject_id=job.id)
+
+    def find_submission(self, owner_id: str, client_request_id: str) -> Job | None:
+        with self._db.begin() as connection:
+            row = connection.execute(
+                select(jobs.c.document).where(
+                    jobs.c.owner_id == owner_id, jobs.c.client_request_id == client_request_id
+                )
+            ).first()
+        return job_from_document(row.document) if row is not None else None
 
     def get(self, job_id: str) -> Job | None:
         with self._db.begin() as connection:

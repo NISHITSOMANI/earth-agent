@@ -32,9 +32,15 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from sqlalchemy.exc import IntegrityError
 
 from earth_agent import __version__
-from earth_agent.agent.service import AgentRunner, open_checkpointer, store_present
+from earth_agent.agent.service import (
+    AgentRunner,
+    freshness_summary,
+    open_checkpointer,
+    store_present,
+)
 from earth_agent.api import answers, auth
 from earth_agent.api.auth import CurrentUser, User
 from earth_agent.api.db import Database
@@ -59,6 +65,11 @@ class AskRequest(BaseModel):
     #: A hard ceiling here; the configured (smaller) limit is checked in the
     #: route, so it can be changed without changing the schema.
     question: str = Field(min_length=1, max_length=5000)
+    #: Idempotency key (P4-12). A client retrying a submit whose response it
+    #: never saw - a cold start, a gateway timeout - sends the same key, and
+    #: gets the job the first attempt created instead of a second one that
+    #: would cost a second answer from the quota.
+    client_request_id: str | None = Field(default=None, min_length=8, max_length=64)
 
 
 class ClarifyRequest(BaseModel):
@@ -136,6 +147,14 @@ def health(request: Request) -> dict[str, Any]:
     }
 
 
+@router.get("/status")
+def status(request: Request) -> dict[str, Any]:
+    """The public status page's data (P4-12): liveness plus how current the data
+    is, as the freshness monitor last recorded it. Still cheap - two small JSON
+    files - and never touches the database, so it answers while that sleeps."""
+    return {**health(request), "data": freshness_summary()}
+
+
 def _accepted(request: Request, job) -> JSONResponse:
     return JSONResponse(
         _job_json(job),
@@ -161,13 +180,32 @@ def submit_job(request: Request, body: AskRequest, user: CurrentUser) -> JSONRes
         raise ApiError(
             422, "question_invalid_characters", "the question contains control characters"
         )
+    if body.client_request_id is not None:
+        earlier = _jobs(request).find_submission(user.id, body.client_request_id)
+        if earlier is not None:
+            if earlier.question != question:
+                raise ApiError(
+                    409,
+                    "client_request_id_reused",
+                    "this request id was already used for a different question",
+                )
+            return _accepted(request, earlier)
     db = request.app.state.db
     # Cheapest and most global first: a service at capacity says so before
     # anyone is told they have personally hit a limit.
     check_capacity(db, settings)
     check_submit_rate(db, settings, user.id)
     check_quota(db, settings, user.id)
-    job = _jobs(request).submit(question, owner_id=user.id)
+    try:
+        job = _jobs(request).submit(
+            question, owner_id=user.id, client_request_id=body.client_request_id
+        )
+    except IntegrityError:
+        # Two copies of one retried submit raced; the other one won.
+        earlier = _jobs(request).find_submission(user.id, body.client_request_id or "")
+        if earlier is None:
+            raise
+        return _accepted(request, earlier)
     return _accepted(request, job)
 
 

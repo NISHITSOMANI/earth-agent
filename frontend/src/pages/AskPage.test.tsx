@@ -30,6 +30,7 @@ describe("the chat UI (P4-06)", () => {
     expect(within(card).getByText(/covers a UTC day/)).toBeInTheDocument();
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({
       question: "How much rain fell in Surat district during the 2023 monsoon?",
+      client_request_id: expect.any(String),
     });
   });
 

@@ -3,9 +3,10 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { JobCard } from "../components/JobCard";
 import { Button, Card, Notice } from "../components/ui";
-import { api, ApiError, type Job } from "../lib/api";
+import { ApiError, newRequestId, submitWithRetry, type Job } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ANSWERABLE_EXAMPLES } from "../lib/examples";
+import { useWake } from "../lib/wake";
 
 const MAX_CHARS = 500;
 
@@ -15,6 +16,8 @@ function resetDate(iso: string): string {
 
 export function AskPage() {
   const { user, quota, loading, refresh } = useAuth();
+  const wake = useWake();
+  const [slow, setSlow] = useState(false);
   const navigate = useNavigate();
   const [question, setQuestion] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -28,8 +31,12 @@ export function AskPage() {
       if (!trimmed) return;
       setError(null);
       setSending(trimmed);
+      setSlow(false);
+      const slowTimer = window.setTimeout(() => setSlow(true), 1500);
       try {
-        const job = await api.submit(trimmed);
+        // Typed while the server was waking? Queue it until it answers (P4-12).
+        await wake.whenAwake();
+        const job = await submitWithRetry(trimmed, newRequestId());
         setJobs((current) => [...current, job]);
         setQuestion("");
       } catch (caught) {
@@ -40,11 +47,12 @@ export function AskPage() {
         }
         setError(apiError);
       } finally {
+        window.clearTimeout(slowTimer);
         setSending(null);
         void refresh().catch(() => undefined);
       }
     },
-    [navigate, refresh],
+    [navigate, refresh, wake],
   );
 
   const onSettled = useCallback(() => void refresh().catch(() => undefined), [refresh]);
@@ -76,7 +84,12 @@ export function AskPage() {
             <strong>{sending}</strong>
           </p>
           <p className="row" role="status">
-            <span className="spinner" aria-hidden="true" /> Sending your question…
+            <span className="spinner" aria-hidden="true" />{" "}
+            {wake.state !== "awake"
+              ? "Queued - it will be sent as soon as the server is awake."
+              : slow
+                ? "Still sending - the server may be waking up from idle; this can take up to a minute."
+                : "Sending your question…"}
           </p>
         </Card>
       ) : null}

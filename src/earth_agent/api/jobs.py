@@ -133,6 +133,8 @@ class Job:
     #: The account that submitted it (P4-02). Not part of :meth:`to_json`: a
     #: client only ever sees its own jobs, so the field would say nothing.
     owner_id: str | None = None
+    #: Idempotency key from the client, if it sent one (P4-12).
+    client_request_id: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -177,6 +179,7 @@ def job_to_document(job: Job) -> dict[str, Any]:
         "error": job.error,
         "turns": job.turns,
         "owner_id": job.owner_id,
+        "client_request_id": job.client_request_id,
     }
 
 
@@ -202,6 +205,7 @@ def job_from_document(document: dict[str, Any]) -> Job:
         error=document["error"],
         turns=document["turns"],
         owner_id=document["owner_id"],
+        client_request_id=document.get("client_request_id"),
     )
 
 
@@ -212,6 +216,10 @@ class JobStore(Protocol):
     def create(self, job: Job) -> None: ...
 
     def get(self, job_id: str) -> Job | None: ...
+
+    def find_submission(self, owner_id: str, client_request_id: str) -> Job | None:
+        """The job ``owner_id`` already submitted under ``client_request_id``, if any."""
+        ...
 
     def update(self, job_id: str, mutate: Callable[[Job], None]) -> Job:
         """Apply ``mutate`` to the stored job atomically and return the result.
@@ -239,6 +247,13 @@ class InMemoryJobStore:
         with self._lock:
             job = self._jobs.get(job_id)
             return copy.deepcopy(job) if job is not None else None
+
+    def find_submission(self, owner_id: str, client_request_id: str) -> Job | None:
+        with self._lock:
+            for job in self._jobs.values():
+                if job.owner_id == owner_id and job.client_request_id == client_request_id:
+                    return copy.deepcopy(job)
+            return None
 
     def update(self, job_id: str, mutate: Callable[[Job], None]) -> Job:
         with self._lock:
@@ -299,7 +314,12 @@ class JobService:
     def get(self, job_id: str) -> Job | None:
         return self._store.get(job_id)
 
-    def submit(self, question: str, *, owner_id: str | None = None) -> Job:
+    def find_submission(self, owner_id: str, client_request_id: str) -> Job | None:
+        return self._store.find_submission(owner_id, client_request_id)
+
+    def submit(
+        self, question: str, *, owner_id: str | None = None, client_request_id: str | None = None
+    ) -> Job:
         now = _utcnow()
         job = Job(
             id=secrets.token_urlsafe(16),
@@ -309,6 +329,7 @@ class JobService:
             created_at=now,
             updated_at=now,
             owner_id=owner_id,
+            client_request_id=client_request_id,
         )
         self._store.create(job)
         today = job.today

@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 
 import { App } from "./App";
 import { AuthProvider } from "./lib/auth";
+import { WakeProvider } from "./lib/wake";
 import "./styles.css";
 
 const root = document.getElementById("root");
@@ -12,9 +13,11 @@ if (root === null) throw new Error("index.html is missing #root");
 createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      <WakeProvider>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </WakeProvider>
     </BrowserRouter>
   </StrictMode>,
 );

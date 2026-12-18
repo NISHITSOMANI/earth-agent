@@ -115,6 +115,9 @@ jobs = Table(
     metadata,
     Column("id", String(32), primary_key=True),
     Column("owner_id", String(32), ForeignKey("users.id", ondelete="CASCADE"), nullable=True),
+    #: The client's idempotency key for this submission (P4-12): a retried
+    #: submit with the same key returns this job instead of creating a second.
+    Column("client_request_id", String(64), nullable=True),
     Column("status", String(32), nullable=False),
     #: The whole :class:`~earth_agent.api.jobs.Job`, as its own JSON - the
     #: columns above exist to be queried, this one to be returned.
@@ -122,6 +125,7 @@ jobs = Table(
     Column("created_at", UTCDateTime(), nullable=False),
     Column("updated_at", UTCDateTime(), nullable=False),
     Index("ix_jobs_owner_created", "owner_id", "created_at"),
+    Index("ux_jobs_owner_client_request", "owner_id", "client_request_id", unique=True),
 )
 
 answers = Table(

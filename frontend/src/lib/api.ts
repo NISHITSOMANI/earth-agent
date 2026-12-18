@@ -131,6 +131,22 @@ export interface Health {
   store_present: boolean;
 }
 
+export interface ProductFreshness {
+  product: string;
+  status: "current" | "complete" | "lagging" | "stale" | "unknown";
+  message: string;
+  latest_day?: string | null;
+  expected_latest_day?: string | null;
+  lag_days?: number | null;
+  checked_at?: string;
+  days_held?: number;
+  gaps?: number;
+}
+
+export interface ServiceStatus extends Health {
+  data: ProductFreshness[];
+}
+
 export interface AnswerSummary {
   id: string;
   job_id: string;
@@ -216,13 +232,15 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 
 export const api = {
   health: (signal?: AbortSignal) => request<Health>("GET", "/api/health", undefined, signal),
+  status: () => request<ServiceStatus>("GET", "/api/status"),
   me: () => request<{ user: User; quota?: Quota }>("GET", "/api/auth/me"),
   signup: (email: string, password: string) =>
     request<{ user: User }>("POST", "/api/auth/signup", { email, password }),
   login: (email: string, password: string) =>
     request<{ user: User }>("POST", "/api/auth/login", { email, password }),
   logout: () => request<void>("POST", "/api/auth/logout"),
-  submit: (question: string) => request<Job>("POST", "/api/jobs", { question }),
+  submit: (question: string, clientRequestId?: string) =>
+    request<Job>("POST", "/api/jobs", { question, client_request_id: clientRequestId }),
   job: (id: string, signal?: AbortSignal) =>
     request<Job>("GET", `/api/jobs/${encodeURIComponent(id)}`, undefined, signal),
   clarify: (id: string, choice: number) =>
@@ -243,4 +261,43 @@ export const api = {
 /** Jobs that are still executing - poll these. */
 export function isActive(job: Job): boolean {
   return job.status === "queued" || job.status === "running";
+}
+
+/**
+ * Worth retrying: the request may never have reached a running server - a
+ * dropped connection, or a gateway error while a cold function starts
+ * (P4-12). Not a 500 (the server ran and failed), and not a 503
+ * ``at_capacity`` (the server is up and has said no).
+ */
+export function isTransient(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.status === 0 || error.status === 502 || error.status === 504) return true;
+  return error.status === 503 && error.code !== "at_capacity";
+}
+
+/** A fresh idempotency key for one submission (see the server's client_request_id). */
+export function newRequestId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/**
+ * Submit, retrying transient failures with backoff. Every attempt carries the
+ * same idempotency key, so a retry after a response that was lost in transit
+ * returns the job the first attempt created instead of charging the quota
+ * twice.
+ */
+export async function submitWithRetry(
+  question: string,
+  requestId: string,
+  { attempts = 4, baseDelayMs = 1000 }: { attempts?: number; baseDelayMs?: number } = {},
+): Promise<Job> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await api.submit(question, requestId);
+    } catch (error) {
+      if (attempt + 1 >= attempts || !isTransient(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs * 2 ** attempt));
+    }
+  }
 }

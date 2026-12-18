@@ -48,6 +48,7 @@ __all__ = [
     "TurnResult",
     "TurnStatus",
     "export_reproduction",
+    "freshness_summary",
     "open_checkpointer",
     "store_present",
 ]
@@ -334,3 +335,28 @@ def export_reproduction(spec: dict[str, Any], answer: dict[str, Any], fmt: str) 
                 "built today would reproduce a different computation"
             )
     return export_notebook(result) if fmt == "ipynb" else export_script(result)
+
+
+def freshness_summary() -> list[dict[str, Any]]:
+    """How current each served product's store is, as the freshness monitor last
+    recorded it (P1-09) - for the public status page (P4-12).
+
+    Read, never recomputed: the monitor's own status, message and dates, minus
+    the full list of missing days (a count is enough for a status page). A
+    product with no report on disk is reported as ``unknown``, never silently
+    left out - "we could not find out" is not "fine".
+    """
+    from earth_agent.data.freshness import read_freshness
+
+    summary: list[dict[str, Any]] = []
+    for product in _SERVED_PRODUCTS:
+        report = read_freshness(product)
+        if report is None:
+            summary.append(
+                {"product": product, "status": "unknown", "message": "no freshness report found"}
+            )
+            continue
+        entry = report.as_dict()
+        entry.pop("missing_days", None)
+        summary.append(entry)
+    return summary
