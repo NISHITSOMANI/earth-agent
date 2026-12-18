@@ -218,11 +218,13 @@ class TestJobModel:
         assert job["question"] == SURAT  # stripped
         assert job["result"]["status"] == "answered"
         assert job["poll_after_ms"] is None
+        # "rewrite" (ADR 0037) runs only for a question the rules could not read.
         assert [(s["name"], s["state"]) for s in job["steps"]] == [
             ("decide", "done"),
+            ("rewrite", "skipped"),
             ("compose", "done"),
         ]
-        assert all(s["duration_ms"] is not None for s in job["steps"])
+        assert all((s["duration_ms"] is None) == (s["state"] == "skipped") for s in job["steps"])
 
     def test_thread_mode_returns_before_the_answer_and_polling_shows_progress(self) -> None:
         runner = ScriptedRunner()
@@ -276,7 +278,7 @@ class TestJobModel:
         assert job["error"] is None
         assert job["result"]["status"] == "refused"
         assert job["result"]["suggested_alternative"] == "ask about rainfall"
-        assert [s["state"] for s in job["steps"]] == ["done", "skipped"]
+        assert [s["state"] for s in job["steps"]] == ["done", "skipped", "skipped"]
 
     def test_a_runner_fault_fails_the_job_without_leaking_the_exception(self) -> None:
         runner = ScriptedRunner(error=RuntimeError("db password=hunter2"))
@@ -396,7 +398,7 @@ class TestRealGraphWithoutTheStore:
         labels = [option["label"] for option in clarification["options"]]
         assert any("Bihar" in label for label in labels)
         assert any("Maharashtra" in label for label in labels)
-        assert [s["state"] for s in job["steps"]] == ["waiting", "skipped"]
+        assert [s["state"] for s in job["steps"]] == ["waiting", "skipped", "skipped"]
         assert job["poll_after_ms"] is None
 
     def test_resuming_with_an_option_never_offered_refuses_and_never_guesses(self) -> None:
@@ -464,7 +466,7 @@ class TestRealGraphWithTheStore:
         assert final["status"] == "done"
         assert final["result"]["status"] == "answered"
         assert "Maharashtra" in final["result"]["answer"]["prose"]
-        assert [s["state"] for s in final["steps"]] == ["done", "done"]
+        assert [s["state"] for s in final["steps"]] == ["done", "skipped", "done"]
         assert again.status_code == 409
 
 

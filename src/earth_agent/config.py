@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     # machine; the model tag is decided by the P0-07 bake-off.
     ollama_base_url: str = Field(default="http://localhost:11434")
     planner_model: str = Field(default="qwen2.5:3b-instruct")
+    #: ADR 0037: the Ollama model that rewords a question the rule parser
+    #: could not read, for the user to confirm. Unset (or empty) turns the
+    #: rewrite step off - the default, and the only possibility on a host
+    #: with no local model.
+    rewrite_model: str | None = Field(default=None)
+    rewrite_timeout_seconds: float = Field(default=60.0)
 
     # --- Behaviour ---------------------------------------------------------
     # Hard ceiling for a single answer, in seconds. Product requirement U1.

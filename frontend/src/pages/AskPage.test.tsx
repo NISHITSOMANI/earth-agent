@@ -86,6 +86,44 @@ describe("the chat UI (P4-06)", () => {
     expect(calls.find((c) => c.url.endsWith("/clarify"))?.body).toEqual({ choice: 1 });
   });
 
+  it("shows the AI's rewording for confirmation, and says which wording the answer is for (ADR 0037)", async () => {
+    const rewrite = "What was the rainfall in Pune during the 2023 monsoon?";
+    const paused = job({
+      status: "needs_clarification",
+      steps: steps("done", "skipped"),
+      result: result({
+        status: "needs_clarification",
+        reason_code: "confirm_rewrite",
+        clarification: {
+          kind: "rewrite",
+          question: `Did you mean: "${rewrite}"?`,
+          rewritten_question: rewrite,
+          options: [
+            { index: 0, label: "Yes, answer this", name: "yes", type: "confirm", state: null },
+            { index: 1, label: "No, I'll rephrase", name: "no", type: "confirm", state: null },
+          ],
+        },
+      }),
+    });
+    const answered = job({ turns: 2, answer_id: "job-1.2", result: result({ answer: ANSWER, rewritten_question: rewrite }) });
+    const { calls } = fakeApi((method, url) => {
+      if (url === "/api/auth/me") return signedIn;
+      if (method === "POST" && url === "/api/jobs") return { status: 202, body: paused };
+      if (method === "POST" && url === "/api/jobs/job-1/clarify") return { status: 202, body: answered };
+      return undefined;
+    });
+    renderAt("/", <App />);
+    await askQuestion("railfall in pune during the 2023 monsoon");
+    expect(await screen.findByText("Did we read your question right?")).toBeInTheDocument();
+    expect(screen.getByText(rewrite)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is computed until you say yes/)).toBeInTheDocument();
+    expect(screen.queryByText(/Which place did you mean/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, answer this" }));
+    expect(await screen.findByText(ANSWER.prose)).toBeInTheDocument();
+    expect(screen.getByText("Answered as (you confirmed):")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/clarify"))?.body).toEqual({ choice: 0 });
+  });
+
   it("shows the quota message when the month's answers are used up", async () => {
     fakeApi((method, url) => {
       if (url === "/api/auth/me") return signedIn;

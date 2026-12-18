@@ -47,6 +47,7 @@ __all__ = [
     "StepInfo",
     "TurnResult",
     "TurnStatus",
+    "default_rewriter",
     "export_reproduction",
     "freshness_summary",
     "open_checkpointer",
@@ -69,6 +70,7 @@ class StepInfo:
 #: four labels here would report progress nothing actually measured.
 STEPS: tuple[StepInfo, ...] = (
     StepInfo("decide", "Reading the question and checking it can be answered"),
+    StepInfo("rewrite", "Rewording an unclear question with the local AI model"),
     StepInfo("compose", "Computing from NASA data, verifying it, and checking every number"),
 )
 
@@ -108,6 +110,10 @@ class TurnResult:
     answer: dict[str, Any] | None = None
     spec: dict[str, Any] | None = None
     caveat_codes: list[str] = field(default_factory=list)
+    #: ADR 0037: the reworded question this turn was decided on, set only
+    #: once the user confirmed it - so an answer always says which wording
+    #: it actually answers.
+    rewritten_question: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
@@ -133,19 +139,27 @@ def _answer_from_state(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _result_from_state(state: dict[str, Any], interrupt_value: Any) -> TurnResult:
+    rewritten = state.get("rewritten_question") if state.get("rewrite_confirmed") else None
     if interrupt_value is not None:
+        kind = interrupt_value.get("kind", "region")
+        clarification = {
+            "kind": kind,
+            "question": interrupt_value["clarification_question"],
+            "options": list(interrupt_value["options"]),
+        }
+        if kind == "rewrite":
+            clarification["rewritten_question"] = interrupt_value["rewritten_question"]
         return TurnResult(
             status=TurnStatus.NEEDS_CLARIFICATION,
-            reason_code="ambiguous_region",
+            reason_code="confirm_rewrite" if kind == "rewrite" else "ambiguous_region",
             message=interrupt_value["clarification_question"],
-            clarification={
-                "question": interrupt_value["clarification_question"],
-                "options": list(interrupt_value["options"]),
-            },
-            spec=state.get("spec"),
+            clarification=clarification,
+            spec=state.get("spec") if kind != "rewrite" else None,
+            rewritten_question=rewritten,
         )
 
     common = {
+        "rewritten_question": rewritten,
         "reason_code": state.get("reason_code", ""),
         "message": state.get("message", ""),
         "suggested_alternative": state.get("suggested_alternative"),
@@ -170,12 +184,15 @@ class AgentRunner:
     different thread ids do not interact.
     """
 
-    def __init__(self, checkpointer: Any) -> None:
+    def __init__(
+        self, checkpointer: Any, rewriter: Callable[[str], str | None] | None = None
+    ) -> None:
         if checkpointer is None:
             # Without a checkpointer a clarification can never be resumed -
             # the graph would have nowhere to keep the paused question.
             raise ValueError("AgentRunner needs a checkpointer; see open_checkpointer()")
         self._checkpointer = checkpointer
+        self._rewriter = rewriter
         self._graph: Any = None
         self._lock = threading.Lock()
 
@@ -184,7 +201,7 @@ class AgentRunner:
             if self._graph is None:
                 from earth_agent.agent.orchestrate import build_graph
 
-                self._graph = build_graph(checkpointer=self._checkpointer)
+                self._graph = build_graph(checkpointer=self._checkpointer, rewriter=self._rewriter)
             return self._graph
 
     def ask(
@@ -219,25 +236,59 @@ class AgentRunner:
         config = {"configurable": {"thread_id": thread_id}}
         interrupt_value: Any = None
 
-        on_step("decide", "running")
+        # A resume starts at the node that paused: "confirm" (shown as the
+        # rewrite step, which is what the user is answering) or "decide".
+        paused_on = self._paused_node(graph, config) if not isinstance(graph_input, dict) else None
+        on_step("rewrite" if paused_on == "confirm" else "decide", "running")
         for update in graph.stream(graph_input, config=config, stream_mode="updates"):
             for node, payload in update.items():
                 if node == "__interrupt__":
                     # The node paused mid-run to ask the user; it has not
                     # finished, and is not still computing either.
                     interrupt_value = payload[0].value
-                    on_step("decide", "waiting")
+                    kind = interrupt_value.get("kind", "region")
+                    on_step("rewrite" if kind == "rewrite" else "decide", "waiting")
                     continue
-                on_step(node, "done")
-                if node == "decide" and (payload or {}).get("outcome") == "allow":
-                    on_step("compose", "running")
+                # "confirm" is the second half of the rewrite step: the
+                # user's yes/no, not a step of its own.
+                on_step("rewrite" if node == "confirm" else node, "done")
+                next_step = (payload or {}).get("next_step")
+                if next_step in ("compose", "rewrite", "decide"):
+                    on_step(next_step, "running")
 
         state = dict(graph.get_state(config).values)
         return _result_from_state(state, interrupt_value)
 
+    @staticmethod
+    def _paused_node(graph: Any, config: dict[str, Any]) -> str | None:
+        pending = graph.get_state(config).next
+        return pending[0] if pending else None
+
 
 def _ignore(_step: str, _state: str) -> None:
     return None
+
+
+def default_rewriter() -> Callable[[str], str | None] | None:
+    """The rewriter this machine is configured for, or ``None`` (ADR 0037).
+
+    Set ``EARTH_AGENT_REWRITE_MODEL`` (an Ollama model tag) to turn it on;
+    ``EARTH_AGENT_OLLAMA_BASE_URL`` says where Ollama listens. Unset - the
+    default, and every serverless host, where no local model can run - the
+    graph has no rewrite step at all.
+    """
+    from earth_agent.config import get_settings
+
+    settings = get_settings()
+    if not settings.rewrite_model:
+        return None
+    from earth_agent.agent.rewrite import ollama_rewriter
+
+    return ollama_rewriter(
+        settings.ollama_base_url,
+        settings.rewrite_model,
+        timeout_s=settings.rewrite_timeout_seconds,
+    )
 
 
 @contextlib.contextmanager

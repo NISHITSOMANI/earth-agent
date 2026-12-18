@@ -17,6 +17,12 @@ export function JobCard({ initial, onSettled, onAsk }: { initial: Job; onSettled
         <span className="muted">You asked</span>
         <br />
         <strong>{job.question}</strong>
+        {job.result?.rewritten_question ? (
+          <>
+            <br />
+            <span className="muted">Answered as (you confirmed):</span> {job.result.rewritten_question}
+          </>
+        ) : null}
       </p>
       <Steps steps={job.steps} active={active} />
       {error && active ? (

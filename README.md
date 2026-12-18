@@ -112,6 +112,12 @@ Run the web app against it (proxied, so the browser sees one origin as in produc
 cd frontend && npm ci && npm run dev      # http://localhost:5173
 ```
 
+**Optional: a local AI model for questions the rules cannot read.** With [Ollama](https://ollama.com)
+running and `EARTH_AGENT_REWRITE_MODEL=qwen3.5:2b-q4_K_M` in `.env`, a question the parser cannot read
+(a typo, a misspelt place) is reworded by the model and shown back for you to confirm before anything is
+computed. The model never supplies a number. See
+[ADR 0037](docs/decisions/0037-local-model-rewrites-unreadable-questions-user-confirms.md).
+
 Interactive API docs are at `/api/docs`. Settings are environment variables prefixed `EARTH_AGENT_API_`
 (see [`src/earth_agent/api/settings.py`](src/earth_agent/api/settings.py)); the job model is described in
 [ADR 0031](docs/decisions/0031-api-job-model-and-the-one-door-into-the-agent.md).

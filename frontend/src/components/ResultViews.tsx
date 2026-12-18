@@ -36,18 +36,34 @@ export function ClarifyView({ job, onResumed }: { job: Job; onResumed: (job: Job
     }
   }
 
+  const isRewrite = clarification.kind === "rewrite";
+
   return (
     <div className="stack">
-      <Notice tone="info">
-        <p>
-          <strong>Which place did you mean?</strong> {clarification.question}
-        </p>
-        <p className="muted">
-          More than one place has this name. We ask instead of guessing, because a guess would give a confident
-          answer for the wrong place.
-        </p>
-      </Notice>
-      <div className="row" role="group" aria-label="Choose a place">
+      {isRewrite ? (
+        <Notice tone="info">
+          <p>
+            <strong>Did we read your question right?</strong> We couldn't read it as written, so the local AI model
+            reworded it:
+          </p>
+          <blockquote className="rewrite">{clarification.rewritten_question}</blockquote>
+          <p className="muted">
+            Nothing is computed until you say yes. The AI only rewords the question; every number still comes from
+            the NASA data.
+          </p>
+        </Notice>
+      ) : (
+        <Notice tone="info">
+          <p>
+            <strong>Which place did you mean?</strong> {clarification.question}
+          </p>
+          <p className="muted">
+            More than one place has this name. We ask instead of guessing, because a guess would give a confident
+            answer for the wrong place.
+          </p>
+        </Notice>
+      )}
+      <div className="row" role="group" aria-label={isRewrite ? "Confirm the reworded question" : "Choose a place"}>
         {clarification.options.map((option) => (
           <Button key={option.index} variant="secondary" disabled={busy} onClick={() => void choose(option.index)}>
             {option.label}

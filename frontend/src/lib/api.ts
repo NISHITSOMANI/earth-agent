@@ -85,10 +85,18 @@ export interface TurnResult {
   reason_code: string;
   message: string;
   suggested_alternative: string | null;
-  clarification: { question: string; options: ClarificationOption[] } | null;
+  clarification: {
+    /** "region": which place; "rewrite": confirm the AI's rewording (ADR 0037). */
+    kind?: "region" | "rewrite";
+    question: string;
+    options: ClarificationOption[];
+    rewritten_question?: string;
+  } | null;
   answer: Answer | null;
   spec: Record<string, unknown> | null;
   caveat_codes: string[];
+  /** The confirmed rewording this turn was answered from, if any (ADR 0037). */
+  rewritten_question?: string | null;
 }
 
 export interface Job {

@@ -37,6 +37,7 @@ from sqlalchemy.exc import IntegrityError
 from earth_agent import __version__
 from earth_agent.agent.service import (
     AgentRunner,
+    default_rewriter,
     freshness_summary,
     open_checkpointer,
     store_present,
@@ -103,7 +104,7 @@ class _LazyRunner:
                     self._runner = self._factory()
                 else:
                     saver = self._stack.enter_context(open_checkpointer(self._checkpoint_url))
-                    self._runner = AgentRunner(saver)
+                    self._runner = AgentRunner(saver, rewriter=default_rewriter())
             return self._runner
 
 

@@ -144,7 +144,8 @@ class TestAnswersAreRecorded:
         assert row.versions["dataset"]["version_tokens"] == ["V07B"]
         assert row.versions["dataset"]["data_cutoff"] == "2026-12-14"
         # timings
-        assert set(row.timings["steps_ms"]) == {"decide", "compose"}
+        assert set(row.timings["steps_ms"]) == {"decide", "rewrite", "compose"}
+        assert row.timings["steps_ms"]["rewrite"] is None  # skipped: no duration to report
         assert row.timings["total_ms"] is not None
         assert row.timings["queued_ms"] is not None
 

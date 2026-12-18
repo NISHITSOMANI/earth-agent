@@ -49,6 +49,19 @@ is worse than no audit trail, so every field below is converted through
 and reconstructed through ``model_validate``/the real domain types on the way
 out - the same discipline :mod:`earth_agent.golden` already applies to its own
 committed file.
+
+**The second cycle: a reworded question, confirmed (ADR 0037).** When the rule
+parser fails on wording alone (:data:`~earth_agent.agent.rewrite.REWRITABLE_CODES`)
+and a rewriter is configured, ``rewrite`` asks a local model for the same
+question in words the parser can read, and ``confirm`` pauses to show it to the
+user. Only a "yes" sends the rewrite back through ``decide`` - the same
+``decide`` every question goes through, so the parser still does all of the
+date arithmetic and the model never supplies a number. A rewrite that the
+refusal engine would refuse anyway is not put to the user: there is nothing to
+confirm, and its refusal (naming the rewrite it read) is more useful than the
+original's. The model call and the pause are separate nodes on purpose: a
+resumed node re-runs from its start, and re-calling the model there could put a
+different rewrite in front of the user than the one they confirmed.
 """
 
 from __future__ import annotations
@@ -64,6 +77,7 @@ from langgraph.types import interrupt
 
 from earth_agent.agent.compose import compose
 from earth_agent.agent.refuse import Decision, Outcome, decide, resume_clarified
+from earth_agent.agent.rewrite import REWRITABLE_CODES, Rewriter, accept_rewrite
 from earth_agent.engine.provenance import ProvenanceCard
 from earth_agent.engine.spec import QuerySpec
 from earth_agent.paths import REPO_ROOT
@@ -121,6 +135,19 @@ class GraphState(TypedDict, total=False):
     clarification_question: str | None
     clarification_options: list[ClarificationOption]
 
+    #: Which node runs next: ``compose``, ``rewrite``, ``confirm``, ``decide``
+    #: or ``end``. Written by each node, read by the routers, and by
+    #: :mod:`earth_agent.agent.service` to mark a step running before it starts.
+    next_step: str
+    #: ADR 0037. ``rewrite_tried`` stops a second rewrite of a rewrite;
+    #: ``rewritten_question`` is what the model proposed (after
+    #: :func:`~earth_agent.agent.rewrite.accept_rewrite`); ``rewrite_confirmed``
+    #: is ``True`` only once the user said yes, and only then does ``decide``
+    #: read the rewrite instead of the question.
+    rewrite_tried: bool
+    rewritten_question: str | None
+    rewrite_confirmed: bool
+
     #: ``None`` before compose() runs; ``True``/``False`` after. A failure is
     #: reported through the shared ``reason_code``/``message`` fields above
     #: (the same ones a REFUSE from :func:`~earth_agent.agent.refuse.decide`
@@ -163,6 +190,26 @@ def _decision_to_state(decision: Decision) -> dict[str, Any]:
     }
 
 
+def _question_for(state: GraphState) -> str:
+    """The text ``decide`` reads: the rewrite once confirmed, else the question."""
+    if state.get("rewrite_confirmed") and state.get("rewritten_question"):
+        return str(state["rewritten_question"])
+    return state["question"]
+
+
+def _next_after_decide(result: dict[str, Any], state: GraphState, can_rewrite: bool) -> str:
+    if result.get("outcome") == Outcome.ALLOW.value:
+        return "compose"
+    if (
+        can_rewrite
+        and result.get("outcome") == Outcome.REFUSE.value
+        and result.get("reason_code") in REWRITABLE_CODES
+        and not state.get("rewrite_tried")
+    ):
+        return "rewrite"
+    return "end"
+
+
 def decide_node(state: GraphState) -> dict[str, Any]:
     """Plan + resolve, via :func:`~earth_agent.agent.refuse.decide`.
 
@@ -195,7 +242,7 @@ def decide_node(state: GraphState) -> dict[str, Any]:
         }
 
     today = dt.date.fromisoformat(state["today"])
-    decision = decide(state["question"], today=today)
+    decision = decide(_question_for(state), today=today)
 
     if decision.outcome is not Outcome.CLARIFY:
         return _decision_to_state(decision)
@@ -242,6 +289,78 @@ def decide_node(state: GraphState) -> dict[str, Any]:
     result["clarification_question"] = decision.clarification.question
     result["clarification_options"] = options
     return result
+
+
+def _make_rewrite_node(rewriter: Rewriter):
+    def rewrite_node(state: GraphState) -> dict[str, Any]:
+        """Ask the model for the question in the parser's words, and check it.
+
+        Every outcome but "offer it to the user" leaves the original refusal in
+        place: no rewrite, an unusable one, or one that reads the same way the
+        original did. A rewrite that reads as a *different* refusal is returned
+        as that refusal - naming the rewrite, so the user can see what was
+        read - since a refusal computes nothing and there is nothing to confirm.
+        """
+        tried: dict[str, Any] = {"rewrite_tried": True, "next_step": "end"}
+        # Checked here as well as inside the Ollama rewriter, so the "no
+        # invented number" rule holds for any rewriter passed in, not only
+        # the one that happens to check its own output.
+        proposed = accept_rewrite(state["question"], rewriter(state["question"]))
+        if not proposed:
+            return tried
+
+        today = dt.date.fromisoformat(state["today"])
+        preview = decide(proposed, today=today)
+        if preview.outcome in (Outcome.ALLOW, Outcome.CLARIFY):
+            return {**tried, "rewritten_question": proposed, "next_step": "confirm"}
+        if preview.reason_code == state.get("reason_code"):
+            return tried
+        refusal = _decision_to_state(preview)
+        refusal["message"] = f'Read as "{proposed}": {preview.message}'
+        return {**tried, **refusal, "rewritten_question": proposed}
+
+    return rewrite_node
+
+
+#: The two answers ``confirm`` offers, in index order.
+_CONFIRM_OPTIONS: list[ClarificationOption] = [
+    {"index": 0, "label": "Yes, answer this", "name": "yes", "type": "confirm", "state": None},
+    {"index": 1, "label": "No, I'll rephrase", "name": "no", "type": "confirm", "state": None},
+]
+
+
+def confirm_node(state: GraphState) -> dict[str, Any]:
+    """Pause until the user says whether the rewrite is what they meant.
+
+    "Yes" (index 0) sends the rewrite back through ``decide``. "No" ends the
+    turn on the original refusal, which is still in state - the rewrite node
+    never overwrites it on this path. Anything else is refused by name, the
+    same rule the place clarification applies.
+    """
+    rewritten = state.get("rewritten_question") or ""
+    question = f'Did you mean: "{rewritten}"?'
+    choice = interrupt(
+        {
+            "kind": "rewrite",
+            "clarification_question": question,
+            "rewritten_question": rewritten,
+            "options": _CONFIRM_OPTIONS,
+        }
+    )
+    is_real_index = isinstance(choice, int) and not isinstance(choice, bool)
+    if not is_real_index or not (0 <= choice < len(_CONFIRM_OPTIONS)):
+        return {
+            "outcome": Outcome.REFUSE.value,
+            "reason_code": "clarification_invalid_choice",
+            "message": f"{choice!r} is not one of the {len(_CONFIRM_OPTIONS)} options offered",
+            "suggested_alternative": "resume with one of the option indices actually offered",
+            "spec": None,
+            "caveat_codes": [],
+            "next_step": "end",
+        }
+    if choice == 0:
+        return {"rewrite_confirmed": True, "next_step": "decide"}
+    return {"rewrite_confirmed": False, "next_step": "end"}
 
 
 def compose_node(state: GraphState) -> dict[str, Any]:
@@ -320,12 +439,18 @@ def provenance_to_json(card: ProvenanceCard) -> dict[str, Any]:
     return data
 
 
-def _route_after_decide(state: GraphState) -> str:
-    return "compose" if state.get("outcome") == Outcome.ALLOW.value else END
+def _route(state: GraphState) -> str:
+    step = state.get("next_step", "end")
+    return END if step == "end" else step
 
 
-def build_graph(checkpointer: Any = None):
+def build_graph(checkpointer: Any = None, rewriter: Rewriter | None = None):
     """Compile the ``decide -> compose`` graph, checkpointed when ``checkpointer`` is given.
+
+    With a ``rewriter`` (ADR 0037) the graph also has ``rewrite -> confirm ->
+    decide`` for a question the parser could not read; without one - tests,
+    the CLI, the gold eval and any host with no local model - it is exactly
+    the two-node graph it always was.
 
     A checkpointer is required for the CLARIFY interrupt to be resumable at
     all (LangGraph needs somewhere to persist state across the pause) and
@@ -334,11 +459,27 @@ def build_graph(checkpointer: Any = None):
     :func:`open_checkpointer`) for anything meant to survive the process, or
     an in-memory saver for a single run that does not need to.
     """
+    can_rewrite = rewriter is not None
+
+    def decide_and_route(state: GraphState) -> dict[str, Any]:
+        result = decide_node(state)
+        result["next_step"] = _next_after_decide(result, state, can_rewrite)
+        return result
+
     graph = StateGraph(GraphState)
-    graph.add_node("decide", decide_node)
+    graph.add_node("decide", decide_and_route)
     graph.add_node("compose", compose_node)
     graph.set_entry_point("decide")
-    graph.add_conditional_edges("decide", _route_after_decide, {"compose": "compose", END: END})
+    if rewriter is None:
+        graph.add_conditional_edges("decide", _route, {"compose": "compose", END: END})
+    else:
+        graph.add_node("rewrite", _make_rewrite_node(rewriter))
+        graph.add_node("confirm", confirm_node)
+        graph.add_conditional_edges(
+            "decide", _route, {"compose": "compose", "rewrite": "rewrite", END: END}
+        )
+        graph.add_conditional_edges("rewrite", _route, {"confirm": "confirm", END: END})
+        graph.add_conditional_edges("confirm", _route, {"decide": "decide", END: END})
     graph.add_edge("compose", END)
     return graph.compile(checkpointer=checkpointer)
 

@@ -22,7 +22,16 @@ a store-backed test that breaks locally still fails loudly.
 
 from __future__ import annotations
 
+import os
+
 import pytest
+
+# ADR 0037: a developer's .env may turn on the local-model rewrite step. Tests
+# never call a model - the ones that exercise rewriting pass a fake rewriter
+# explicitly - so it is forced off here, before any settings are cached.
+# An environment variable outranks .env in pydantic-settings.
+os.environ["EARTH_AGENT_REWRITE_MODEL"] = ""
+
 
 #: Products whose per-day files the store-backed tests read. Both must be
 #: present, since the gold set covers rainfall and temperature questions.
