@@ -74,3 +74,6 @@ models/
 
 # TypeScript incremental build state (tsc -b)
 frontend/*.tsbuildinfo
+
+# Vercel CLI project link (P4-13); secrets there and in .env.local stay local.
+.vercel

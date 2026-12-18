@@ -163,8 +163,10 @@ def write_freshness(report: FreshnessReport) -> Path:
 
 
 def read_freshness(product: str) -> FreshnessReport | None:
+    from earth_agent.data.mirror import ensure_local
+
     path = freshness_path(product)
-    if not path.is_file():
+    if not ensure_local(path):
         return None
     payload = json.loads(path.read_text(encoding="utf-8"))
     payload["status"] = Status(payload["status"])

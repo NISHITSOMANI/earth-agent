@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     benchmark_dir: Path = Field(default=REPO_ROOT / "benchmark")
     docs_dir: Path = Field(default=REPO_ROOT / "docs")
 
+    #: Base URL of a published store mirror (P4-13, ADR 0036) - e.g. a GitHub
+    #: release's download URL. Unset everywhere the store is on local disk;
+    #: set on a host that cannot carry it, which then fetches each file it
+    #: needs on first use, SHA-256 verified. See earth_agent.data.mirror.
+    store_url: str | None = Field(default=None)
+
     # --- Local language model ---------------------------------------------
     # Default points at a local Ollama server. Confirmed present on the dev
     # machine; the model tag is decided by the P0-07 bake-off.

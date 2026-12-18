@@ -310,7 +310,13 @@ def store_present() -> bool:
     """
     from earth_agent.config import get_settings
 
-    store = get_settings().derived_dir / "store"
+    settings = get_settings()
+    if settings.store_url:
+        # Served from a published mirror (ADR 0036): fetched per file on first
+        # use. Whether the mirror is reachable is the status page's question
+        # (freshness_summary reads through it), not the cheap health check's.
+        return True
+    store = settings.derived_dir / "store"
     return all((store / product / "days.parquet").is_file() for product in _SERVED_PRODUCTS)
 
 

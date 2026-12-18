@@ -33,8 +33,6 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-import numpy as np
-
 __all__ = [
     "SCHEMA_VERSION",
     "StoreError",
@@ -194,6 +192,7 @@ def build_store(
     One Parquet file per year. Re-running rebuilds only the years asked for, so
     the nightly update touches one file rather than 29.
     """
+    import numpy as np  # write path only: never loaded when serving (ADR 0036)
     import pyarrow as pa
     import pyarrow.parquet as pq
     import xarray as xr
@@ -450,6 +449,7 @@ def write_district_weights(short_name: str) -> Path:
     built from, in the same order, so a boundary revision cannot pair new
     polygons with old weights.
     """
+    import numpy as np  # write path only: never loaded when serving (ADR 0036)
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -564,8 +564,10 @@ def _read_district_weights_cached(short_name: str, root: Path) -> dict[str, floa
     """
     import duckdb
 
+    from earth_agent.data.mirror import ensure_local
+
     path = root / short_name / "district_weights.parquet"
-    if not path.is_file():
+    if not ensure_local(path):
         raise StoreError(
             f"{path} is missing; export it with tools/build_store.py --product {short_name} "
             "--weights-only"

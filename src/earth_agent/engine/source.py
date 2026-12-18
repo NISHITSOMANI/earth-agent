@@ -121,10 +121,15 @@ class ParquetSource:
         return self._directory / f"{self.variable}_{year}.parquet"
 
     def _files(self, start: dt.date, end: dt.date) -> list[Path]:
+        # ensure_local is path.is_file() unless a store mirror is configured, in
+        # which case a published file is fetched (SHA-256 verified) first - see
+        # earth_agent.data.mirror and ADR 0036. Same bytes either way.
+        from earth_agent.data.mirror import ensure_local
+
         return [
             path
             for year in range(start.year, end.year + 1)
-            if (path := self._year_path(year)).is_file()
+            if ensure_local(path := self._year_path(year))
         ]
 
     def _db(self):
@@ -166,12 +171,13 @@ class ParquetSource:
         ]
 
     def metadata(self, years: Iterable[int]) -> dict:
+        from earth_agent.data.mirror import ensure_local
         from earth_agent.data.store import read_metadata
 
         blocks: dict[int, dict] = {}
         for year in sorted(set(years)):
             path = self._year_path(year)
-            if path.is_file():
+            if ensure_local(path):
                 blocks[year] = read_metadata(path)
         if not blocks:
             raise SourceError(
@@ -194,8 +200,10 @@ class ParquetSource:
         return read_district_weights(self.short_name, root=self.root)
 
     def latest_day(self) -> dt.date | None:
-        files = sorted(self._directory.glob(f"{self.variable}_*.parquet"))
-        if not files:
+        from earth_agent.data.mirror import ensure_local, listed
+
+        files = listed(self._directory, f"{self.variable}_*.parquet")
+        if not files or not ensure_local(files[-1]):
             return None
         return (
             self._db()
@@ -204,8 +212,10 @@ class ParquetSource:
         )
 
     def day_provenance(self, start: dt.date, end: dt.date) -> list[dict]:
+        from earth_agent.data.mirror import ensure_local
+
         path = self.root / self.short_name / "days.parquet"
-        if not path.is_file():
+        if not ensure_local(path):
             return []
         rows = (
             self._db()
