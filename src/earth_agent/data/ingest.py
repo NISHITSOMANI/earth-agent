@@ -616,6 +616,33 @@ def _close(handle: object) -> None:
         handle.close()  # type: ignore[attr-defined]
 
 
+#: HTTP statuses worth retrying: the server said it failed, not that the data
+#: doesn't exist. A 404 or 403 means something else is wrong and retrying would
+#: just waste three attempts before giving the same answer.
+_RETRYABLE_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+
+def _is_transient_read_error(exc: BaseException) -> bool:
+    """True for a read failure worth retrying: the server glitched, not that
+    this granule is genuinely bad or missing.
+
+    Found live, not hypothesised: a nightly update run hit a 502 from
+    data.gesdisc.earthdata.nasa.gov on a granule that had read cleanly hours
+    earlier during the full backfill, and on an older granule already safely in
+    the store - a transient DAAC-side blip, not a corrupt or absent file. The
+    byte-range read inside :func:`_read_one` had no retry of its own: only the
+    CMR search/open/login calls did. That meant a few seconds of server trouble
+    at exactly the moment a scheduled job ran could mark a real, available day
+    as missing until the next night's run, and could falsely flag the whole
+    product as STALE in between.
+    """
+    import aiohttp
+
+    if isinstance(exc, aiohttp.ClientResponseError):
+        return exc.status in _RETRYABLE_HTTP_STATUSES
+    return isinstance(exc, (aiohttp.ClientConnectionError, OSError, TimeoutError))
+
+
 def _read_one(
     reader: GranuleReader,
     handle: object,
@@ -628,8 +655,20 @@ def _read_one(
     A single unreadable granule must not end a backfill. The day simply does not
     reach the ledger, so the next run tries it again, and the coverage report
     shows it missing rather than the store pretending it has it.
+
+    A transient server-side failure (a 502, a dropped connection) is retried a
+    few times first, bounded tightly enough that it still fits inside the
+    batch's overall read timeout even if every attempt is used.
     """
+    import tenacity
+
     try:
-        return reader.read(handle, lat_slice, lon_slice)
+        retrying = tenacity.Retrying(
+            stop=tenacity.stop_after_attempt(3),
+            wait=tenacity.wait_exponential(multiplier=1, min=1, max=10),
+            retry=tenacity.retry_if_exception(_is_transient_read_error),
+            reraise=True,
+        )
+        return retrying(reader.read, handle, lat_slice, lon_slice)
     except Exception:
         return None

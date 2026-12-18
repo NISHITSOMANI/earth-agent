@@ -442,3 +442,101 @@ def test_results_keep_the_order_of_their_handles():
         return handle
 
     assert _read_batch(read, [0, 1, 2], concurrency=3, timeout=5) == [0, 1, 2]
+
+
+# --- a transient server-side read failure is retried, not given up on --------
+
+
+def test_a_502_during_a_read_is_retried_and_can_still_succeed():
+    """Found live: a nightly update run hit a real 502 from GES DISC reading a
+    granule that read cleanly hours earlier. The CMR search/open/login calls
+    already retried transient failures; the per-granule byte read did not."""
+    import aiohttp
+
+    from earth_agent.data.ingest import _read_one
+
+    calls = {"count": 0}
+
+    class FlakyReader:
+        def read(self, handle, lat_slice, lon_slice):
+            calls["count"] += 1
+            if calls["count"] < 3:
+                request_info = aiohttp.RequestInfo(
+                    url="https://data.gesdisc.earthdata.nasa.gov/x.nc4",
+                    method="GET",
+                    headers={},
+                    real_url="https://data.gesdisc.earthdata.nasa.gov/x.nc4",
+                )
+                raise aiohttp.ClientResponseError(
+                    request_info, history=(), status=502, message="Bad Gateway"
+                )
+            return "the-dataset"
+
+    result = _read_one(FlakyReader(), "handle", lat_slice=slice(None), lon_slice=slice(None))
+    assert result == "the-dataset"
+    assert calls["count"] == 3
+
+
+def test_a_persistent_502_still_yields_none_not_a_crash():
+    """An outage that outlasts the retry budget must still behave like any
+    other unreadable granule: the day is skipped, not a failed ingestion."""
+    import aiohttp
+
+    from earth_agent.data.ingest import _read_one
+
+    class AlwaysFails:
+        def read(self, handle, lat_slice, lon_slice):
+            request_info = aiohttp.RequestInfo(
+                url="https://data.gesdisc.earthdata.nasa.gov/x.nc4",
+                method="GET",
+                headers={},
+                real_url="https://data.gesdisc.earthdata.nasa.gov/x.nc4",
+            )
+            raise aiohttp.ClientResponseError(
+                request_info, history=(), status=502, message="Bad Gateway"
+            )
+
+    assert _read_one(AlwaysFails(), "handle", lat_slice=slice(None), lon_slice=slice(None)) is None
+
+
+def test_a_404_is_not_retried():
+    """A 404 means the granule genuinely is not there - retrying three times
+    would just waste the batch's time budget for the same answer."""
+    import aiohttp
+
+    from earth_agent.data.ingest import _read_one
+
+    calls = {"count": 0}
+
+    class NotFoundReader:
+        def read(self, handle, lat_slice, lon_slice):
+            calls["count"] += 1
+            request_info = aiohttp.RequestInfo(
+                url="https://data.gesdisc.earthdata.nasa.gov/x.nc4",
+                method="GET",
+                headers={},
+                real_url="https://data.gesdisc.earthdata.nasa.gov/x.nc4",
+            )
+            raise aiohttp.ClientResponseError(
+                request_info, history=(), status=404, message="Not Found"
+            )
+
+    assert NotFoundReader().read is not None
+    assert _read_one(NotFoundReader(), "h", lat_slice=slice(None), lon_slice=slice(None)) is None
+    assert calls["count"] == 1
+
+
+def test_a_programming_error_during_a_read_is_not_retried_either():
+    """A KeyError in our own reader code is a bug, not a network blip -
+    retrying it three times would just hide it for longer before giving up."""
+    from earth_agent.data.ingest import _read_one
+
+    calls = {"count": 0}
+
+    class BrokenReader:
+        def read(self, handle, lat_slice, lon_slice):
+            calls["count"] += 1
+            raise KeyError("not a network problem")
+
+    assert _read_one(BrokenReader(), "h", lat_slice=slice(None), lon_slice=slice(None)) is None
+    assert calls["count"] == 1
