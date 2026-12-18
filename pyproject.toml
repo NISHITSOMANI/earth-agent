@@ -26,6 +26,8 @@ dev = [
     "nbformat>=5.9",
     "nbclient>=0.9",
     "ipykernel>=6.29",
+    # FastAPI's TestClient (P4-01's API tests) is built on httpx.
+    "httpx>=0.27",
 ]
 
 # The scientific stack, deliberately kept out of the default install so a wheel
@@ -57,6 +59,15 @@ llm = [
 orchestration = [
     "langgraph>=0.2",
     "langgraph-checkpoint-sqlite>=2.0",
+]
+
+# P4: the HTTP service. Kept separate so the engine, the ingestion tools and the
+# plan tooling never need a web framework installed. The API reaches the agent
+# only through earth_agent.agent.service (tests/test_api_layering.py), so this
+# group adds no numeric code path.
+api = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
 ]
 
 [build-system]

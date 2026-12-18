@@ -1,0 +1,279 @@
+"""The agent layer's one entry point for callers outside it (task P4-01).
+
+Everything that answers a question already exists:
+:func:`~earth_agent.agent.orchestrate.build_graph` wires ``decide -> compose``
+with the clarification interrupt ADR 0010 mandates, and
+:func:`~earth_agent.agent.compose.compose` runs the number guard as its own
+last, unskippable step. This module adds no way to produce a number. It turns
+"run the graph for this question" into a call that a web service can make
+without knowing LangGraph exists:
+
+* :meth:`AgentRunner.ask` starts a question on a fresh thread id.
+* :meth:`AgentRunner.resume` answers a pending clarification on that thread.
+* Both report each graph node as it starts and finishes (``on_step``), which
+  is the real progress a client sees - there is no invented progress bar.
+* Both return a :class:`TurnResult`: plain JSON-safe data, the same shape a
+  stored answer, an HTTP response and a test all read.
+
+**Why LangGraph is imported lazily here, and only here.** ADR 0010 confines
+LangGraph to ``earth_agent.agent``; ``tests/test_spec.py`` enforces that both
+statically (no ``import langgraph`` outside this package) and at runtime (no
+module outside it may *load* LangGraph as an import side effect). The API
+package sits outside ``earth_agent.agent`` and must reach the graph through
+it, not around it. Importing :mod:`~earth_agent.agent.orchestrate` at the top
+of this module would make ``import earth_agent.api`` load LangGraph, DuckDB and
+the whole engine just to answer a health check - which matters doubly on a
+serverless host (ADR 0008) whose cold start is paid per idle period. So the
+graph is built on first use, inside :class:`AgentRunner`, and the API's own
+modules never name ``orchestrate``, ``compose`` or the engine at all (pinned by
+``tests/test_api_layering.py``).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import threading
+from collections.abc import Callable, Iterator
+from dataclasses import asdict, dataclass, field
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+__all__ = [
+    "STEPS",
+    "AgentRunner",
+    "StepInfo",
+    "TurnResult",
+    "TurnStatus",
+    "open_checkpointer",
+    "store_present",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class StepInfo:
+    """One graph node, as a person watching progress should see it."""
+
+    name: str
+    label: str
+
+
+#: The graph's real nodes, in order. A client shows exactly these - see
+#: :func:`~earth_agent.agent.orchestrate.build_graph`. ``compose`` covers
+#: compute, verify, compose and the number guard, because that is one node
+#: (one call to :func:`~earth_agent.agent.compose.compose`); splitting it into
+#: four labels here would report progress nothing actually measured.
+STEPS: tuple[StepInfo, ...] = (
+    StepInfo("decide", "Reading the question and checking it can be answered"),
+    StepInfo("compose", "Computing from NASA data, verifying it, and checking every number"),
+)
+
+StepCallback = Callable[[str, str], None]
+"""``on_step(step_name, state)`` with ``state`` one of ``"running"``, ``"done"``,
+or ``"waiting"`` (paused on a clarification the user must answer)."""
+
+
+class TurnStatus(StrEnum):
+    """What one turn of the graph ended as - the four outcomes the CLI's exit
+    codes already distinguish (ADR 0027), so a caller never has to infer
+    "answered" from the presence of prose."""
+
+    ANSWERED = "answered"
+    REFUSED = "refused"
+    #: In scope, but :func:`compose` withheld the number (backfill not caught
+    #: up, a verifier rejection, an untraceable number).
+    CANNOT_ANSWER = "cannot_answer"
+    NEEDS_CLARIFICATION = "needs_clarification"
+
+
+@dataclass(frozen=True, slots=True)
+class TurnResult:
+    """One graph turn's outcome, as plain JSON-safe data.
+
+    ``answer`` is set only for :attr:`TurnStatus.ANSWERED` and holds what
+    :class:`~earth_agent.agent.compose.Answer` held - prose, facts, caveats,
+    limitations, chart data, map identifiers and the provenance card - copied
+    from graph state, never recomputed or reformatted.
+    """
+
+    status: TurnStatus
+    reason_code: str = ""
+    message: str = ""
+    suggested_alternative: str | None = None
+    clarification: dict[str, Any] | None = None
+    answer: dict[str, Any] | None = None
+    spec: dict[str, Any] | None = None
+    caveat_codes: list[str] = field(default_factory=list)
+
+    def to_json(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["status"] = self.status.value
+        return data
+
+
+def _answer_from_state(state: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "prose": state.get("answer_prose", ""),
+        "confidence": state.get("answer_confidence", ""),
+        "facts": dict(state.get("answer_facts", {})),
+        "caveats": list(state.get("answer_caveats", [])),
+        "limitation_texts": list(state.get("answer_limitation_texts", [])),
+        "chart_data": list(state.get("answer_chart_data", [])),
+        "baseline_chart_data": dict(state.get("answer_baseline_chart_data", {})),
+        "map_data": dict(state.get("answer_map_data", {})),
+        "provenance": state.get("answer_provenance"),
+        "provenance_note": state.get("answer_provenance_note"),
+    }
+
+
+def _result_from_state(state: dict[str, Any], interrupt_value: Any) -> TurnResult:
+    if interrupt_value is not None:
+        return TurnResult(
+            status=TurnStatus.NEEDS_CLARIFICATION,
+            reason_code="ambiguous_region",
+            message=interrupt_value["clarification_question"],
+            clarification={
+                "question": interrupt_value["clarification_question"],
+                "options": list(interrupt_value["options"]),
+            },
+            spec=state.get("spec"),
+        )
+
+    common = {
+        "reason_code": state.get("reason_code", ""),
+        "message": state.get("message", ""),
+        "suggested_alternative": state.get("suggested_alternative"),
+        "spec": state.get("spec"),
+        "caveat_codes": list(state.get("caveat_codes", [])),
+    }
+    if state.get("answer_ok") is True:
+        return TurnResult(status=TurnStatus.ANSWERED, answer=_answer_from_state(state), **common)
+    if state.get("answer_ok") is False:
+        # compose_node relabels a withheld answer's outcome "refuse" (the
+        # structural repair/refuse edge, ADR 0029); answer_ok=False is what
+        # tells it apart from a refusal decided before any data was read.
+        return TurnResult(status=TurnStatus.CANNOT_ANSWER, **common)
+    return TurnResult(status=TurnStatus.REFUSED, **common)
+
+
+class AgentRunner:
+    """Runs questions through the orchestration graph, one thread id per conversation.
+
+    Thread-safe: the compiled graph is built once, on first use, under a lock,
+    and LangGraph keys all state by thread id, so concurrent turns on
+    different thread ids do not interact.
+    """
+
+    def __init__(self, checkpointer: Any) -> None:
+        if checkpointer is None:
+            # Without a checkpointer a clarification can never be resumed -
+            # the graph would have nowhere to keep the paused question.
+            raise ValueError("AgentRunner needs a checkpointer; see open_checkpointer()")
+        self._checkpointer = checkpointer
+        self._graph: Any = None
+        self._lock = threading.Lock()
+
+    def _compiled(self) -> Any:
+        with self._lock:
+            if self._graph is None:
+                from earth_agent.agent.orchestrate import build_graph
+
+                self._graph = build_graph(checkpointer=self._checkpointer)
+            return self._graph
+
+    def ask(
+        self,
+        question: str,
+        *,
+        thread_id: str,
+        today: dt.date,
+        on_step: StepCallback | None = None,
+    ) -> TurnResult:
+        """Run ``question`` from the start on ``thread_id``."""
+        return self._run(
+            {"question": question, "today": today.isoformat()}, thread_id, on_step or _ignore
+        )
+
+    def resume(
+        self, thread_id: str, choice: int, *, on_step: StepCallback | None = None
+    ) -> TurnResult:
+        """Answer the clarification pending on ``thread_id`` with option index ``choice``.
+
+        ``choice`` is passed to the graph as given; validating it against the
+        options actually offered is :func:`~earth_agent.agent.orchestrate.decide_node`'s
+        job (it refuses, never guesses, on an index that was not offered, and
+        on a ``bool``). Not re-checked here, so there is one rule, not two.
+        """
+        from langgraph.types import Command
+
+        return self._run(Command(resume=choice), thread_id, on_step or _ignore)
+
+    def _run(self, graph_input: Any, thread_id: str, on_step: StepCallback) -> TurnResult:
+        graph = self._compiled()
+        config = {"configurable": {"thread_id": thread_id}}
+        interrupt_value: Any = None
+
+        on_step("decide", "running")
+        for update in graph.stream(graph_input, config=config, stream_mode="updates"):
+            for node, payload in update.items():
+                if node == "__interrupt__":
+                    # The node paused mid-run to ask the user; it has not
+                    # finished, and is not still computing either.
+                    interrupt_value = payload[0].value
+                    on_step("decide", "waiting")
+                    continue
+                on_step(node, "done")
+                if node == "decide" and (payload or {}).get("outcome") == "allow":
+                    on_step("compose", "running")
+
+        state = dict(graph.get_state(config).values)
+        return _result_from_state(state, interrupt_value)
+
+
+def _ignore(_step: str, _state: str) -> None:
+    return None
+
+
+@contextlib.contextmanager
+def open_checkpointer(url: str) -> Iterator[Any]:
+    """The checkpoint store ``url`` names, open for the life of the ``with`` block.
+
+    * ``memory`` - in-process only. A clarification can be resumed only by the
+      same process, so this suits tests and a single long-lived server, not a
+      host that may route the resume to a different instance.
+    * ``sqlite:///<path>`` - :func:`~earth_agent.agent.orchestrate.open_checkpointer`,
+      the P3-09 audit trail. Survives restarts on one machine.
+
+    Anything else is refused rather than guessed at.
+    """
+    if url == "memory":
+        from langgraph.checkpoint.memory import InMemorySaver
+
+        yield InMemorySaver()
+        return
+    if url.startswith("sqlite:///"):
+        from earth_agent.agent.orchestrate import open_checkpointer as _open_sqlite
+
+        with _open_sqlite(Path(url.removeprefix("sqlite:///"))) as saver:
+            yield saver
+        return
+    raise ValueError(f"unsupported checkpoint url {url!r}: expected 'memory' or 'sqlite:///<path>'")
+
+
+#: The products the served answers read. Both must be present for the service
+#: to answer the rainfall and temperature questions it is scoped to.
+_SERVED_PRODUCTS = ("GPM_3IMERGDL", "M2SDNXSLV")
+
+
+def store_present() -> bool:
+    """Whether the derived store the engine reads is on this machine at all.
+
+    A file-existence check only - no DuckDB, no Parquet read - so a health
+    check can report it cheaply. "Present" is not "fresh": freshness is
+    :mod:`earth_agent.data.freshness`'s question, not this one.
+    """
+    from earth_agent.config import get_settings
+
+    store = get_settings().derived_dir / "store"
+    return all((store / product / "days.parquet").is_file() for product in _SERVED_PRODUCTS)

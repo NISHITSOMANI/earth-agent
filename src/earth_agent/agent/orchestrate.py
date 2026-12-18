@@ -53,6 +53,7 @@ committed file.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from pathlib import Path
 from typing import Any, TypedDict
@@ -63,6 +64,7 @@ from langgraph.types import interrupt
 
 from earth_agent.agent.compose import compose
 from earth_agent.agent.refuse import Decision, Outcome, decide, resume_clarified
+from earth_agent.engine.provenance import ProvenanceCard
 from earth_agent.engine.spec import QuerySpec
 from earth_agent.paths import REPO_ROOT
 
@@ -72,6 +74,7 @@ __all__ = [
     "GraphState",
     "build_graph",
     "open_checkpointer",
+    "provenance_to_json",
 ]
 
 #: Runtime state, local dev/demo audit trail - not a shared or durable store.
@@ -134,6 +137,17 @@ class GraphState(TypedDict, total=False):
     #: carried through unchanged, never re-derived, so a caller inspecting a
     #: checkpoint sees exactly what the number guard checked.
     answer_facts: dict[str, Any]
+    #: P4-01: everything else :class:`~earth_agent.agent.compose.Answer`
+    #: carries, so the API can render a chart, a district table and the
+    #: provenance panel without recomputing anything. Serialised, not
+    #: re-derived: ``[{"date": ISO, "value": float | None}, ...]`` exactly as
+    #: ``Answer.chart_data`` held it; baseline years as string keys (JSON
+    #: object keys are strings); the provenance card as a plain dict.
+    answer_chart_data: list[dict[str, Any]]
+    answer_baseline_chart_data: dict[str, list[dict[str, Any]]]
+    answer_map_data: dict[str, Any]
+    answer_provenance: dict[str, Any] | None
+    answer_provenance_note: str | None
 
 
 def _decision_to_state(decision: Decision) -> dict[str, Any]:
@@ -263,7 +277,41 @@ def compose_node(state: GraphState) -> dict[str, Any]:
         "answer_caveats": list(answer.caveats),
         "answer_limitation_texts": list(answer.limitation_texts),
         "answer_facts": dict(answer.facts),
+        "answer_chart_data": _points_to_json(answer.chart_data),
+        "answer_baseline_chart_data": {
+            str(year): _points_to_json(points)
+            for year, points in sorted(answer.baseline_chart_data.items())
+        },
+        "answer_map_data": dict(answer.map_data),
+        "answer_provenance": (
+            provenance_to_json(answer.provenance) if answer.provenance is not None else None
+        ),
+        "answer_provenance_note": answer.provenance_note,
     }
+
+
+def _points_to_json(points: Any) -> list[dict[str, Any]]:
+    return [{"date": point.date.isoformat(), "value": point.value} for point in points]
+
+
+def provenance_to_json(card: ProvenanceCard) -> dict[str, Any]:
+    """A :class:`~earth_agent.engine.provenance.ProvenanceCard` as JSON-safe data.
+
+    Field for field, no reformatting: dates become ISO strings and tuples
+    become lists (the two things a checkpoint serializer or ``json.dumps``
+    would otherwise mangle or reject), and the one derived property a reader
+    needs - ``citable`` - is added under its own name.
+    """
+    data: dict[str, Any] = {}
+    for item in dataclasses.fields(card):
+        value = getattr(card, item.name)
+        if isinstance(value, dt.date):
+            value = value.isoformat()
+        elif isinstance(value, tuple):
+            value = list(value)
+        data[item.name] = value
+    data["citable"] = card.citable
+    return data
 
 
 def _route_after_decide(state: GraphState) -> str:

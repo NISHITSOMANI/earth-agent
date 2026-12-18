@@ -77,8 +77,11 @@ python3.12 -m venv .venv
 source .venv/bin/activate          # macOS / Linux
 .venv\Scripts\Activate.ps1         # Windows PowerShell
 
-pip install -e ".[dev]"
+pip install -e ".[dev,data,orchestration,api]"
 ```
+
+The extras are separate so a broken scientific-stack wheel can never block the plan tooling, but the
+test suite imports all four groups — install them all for development (CI does).
 
 Verify the setup:
 
@@ -88,6 +91,24 @@ python tools/verify.py
 
 That runs exactly what CI runs — lint, format check, tests, and plan integrity — and checks every exit
 code. Run it before every commit; it is the only verification step you need to remember.
+
+Tests marked `store` read the real derived store under `data/derived/` (built by the ingestion
+pipeline, never committed); they are skipped, with the reason printed, wherever it is absent — CI
+included. See [`tests/conftest.py`](tests/conftest.py).
+
+### Run the API locally
+
+```bash
+uvicorn --factory earth_agent.api.app:create_app --reload
+curl -s localhost:8000/api/health
+curl -s -X POST localhost:8000/api/jobs -H 'Content-Type: application/json' \
+     -d '{"question": "How much rain fell in Surat during the 2023 monsoon?"}'
+curl -s localhost:8000/api/jobs/<id>        # poll until status is no longer queued/running
+```
+
+Interactive API docs are at `/api/docs`. Settings are environment variables prefixed `EARTH_AGENT_API_`
+(see [`src/earth_agent/api/settings.py`](src/earth_agent/api/settings.py)); the job model is described in
+[ADR 0031](docs/decisions/0031-api-job-model-and-the-one-door-into-the-agent.md).
 
 ## Project tracking
 
