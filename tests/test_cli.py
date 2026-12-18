@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
+
 from earth_agent.agent.refuse import Outcome, decide
 from earth_agent.cli import (
     EXIT_ANSWERED,
@@ -19,6 +21,7 @@ TODAY = dt.date(2026, 12, 17)
 
 
 class TestRenderDecision:
+    @pytest.mark.store
     def test_allow_renders_prose_confidence_and_provenance(self) -> None:
         decision = decide(
             "How much rain fell in Surat district during the 2023 monsoon?", today=TODAY
@@ -52,6 +55,7 @@ class TestRenderDecision:
         for option in decision.clarification.options:
             assert option.label in text
 
+    @pytest.mark.store
     def test_compose_rejection_renders_as_cannot_answer_not_a_number(self) -> None:
         # G14: the backfill has not reached its 2001-2020 baseline yet.
         decision = decide(
@@ -72,6 +76,7 @@ class TestExitCodesAreDistinct:
     tell any of the three apart. Each of the four outcomes now gets its own
     code."""
 
+    @pytest.mark.store
     def test_true_answer_is_exit_answered(self) -> None:
         decision = decide(
             "How much rain fell in Surat district during the 2023 monsoon?", today=TODAY
@@ -105,6 +110,7 @@ class TestExitCodesAreDistinct:
 
 
 class TestMain:
+    @pytest.mark.store
     def test_main_returns_zero_for_an_allowed_question(self, capsys) -> None:
         code = main(
             [
@@ -131,6 +137,7 @@ class TestMain:
         out = capsys.readouterr().out
         assert "CLARIFICATION NEEDED" in out
 
+    @pytest.mark.store
     def test_main_joins_multiple_argv_words_into_one_question(self, capsys) -> None:
         # argparse's nargs="+" splits an unquoted question on spaces; main()
         # must rejoin it, or every multi-word question typed without quotes

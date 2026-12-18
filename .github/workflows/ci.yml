@@ -27,9 +27,12 @@ jobs:
           cache: pip
 
       - name: Install
+        # Every optional group the test suite imports. Installing only [dev] left
+        # numpy/duckdb/langgraph missing, and CI was red on every push from
+        # 2026-12-15 until Phase 4 started (see tests/conftest.py).
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,data,orchestration]"
 
       - name: Ruff (lint)
         run: ruff check .

@@ -84,6 +84,7 @@ class TestGraphVsDirectCallEquivalence:
 
 
 class TestAllowReachesAComposedAnswer:
+    @pytest.mark.store
     def test_a_clean_question_composes_through_the_graph(self) -> None:
         graph = build_graph(checkpointer=InMemorySaver())
         result = graph.invoke(
@@ -157,6 +158,7 @@ class TestClarifyInterruptAndResume:
         assert any("Bihar" in label for label in labels)
         assert any("Maharashtra" in label for label in labels)
 
+    @pytest.mark.store
     def test_resuming_with_a_real_candidate_reaches_a_composed_answer(self) -> None:
         graph = build_graph(checkpointer=InMemorySaver())
         config = _config("aurangabad-resume")
@@ -238,6 +240,7 @@ class TestClarifyInterruptAndResume:
         assert final["outcome"] == Outcome.REFUSE.value
         assert final["reason_code"] == "no_prior_state"
 
+    @pytest.mark.store
     def test_resuming_the_same_thread_twice_is_a_documented_no_op_not_a_hybrid_answer(self) -> None:
         """Confirmed by adversarial review: a second resume on an already-resumed
         thread returns the same final state as the first, rather than
@@ -265,6 +268,7 @@ class TestSqliteCheckpointerCrossProcess:
     needs, and is not proven by any test that keeps Python objects alive
     across the interrupt."""
 
+    @pytest.mark.store
     def test_resume_works_from_a_freshly_opened_checkpointer_on_the_same_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "checkpoints.sqlite3"

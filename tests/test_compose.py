@@ -43,6 +43,7 @@ class TestGoldAnswerable:
     second time.
     """
 
+    @pytest.mark.store
     @pytest.mark.parametrize("item", ANSWERABLE, ids=[i["id"] for i in ANSWERABLE])
     def test_matches_committed_golden_entry(self, item: dict) -> None:
         item_id = item["id"]
@@ -102,6 +103,7 @@ class TestRejectIsNotComposed:
     """A verifier REJECT must never reach prose - see the module docstring's
     distinction between a P3-04 refusal and this module's own "no number"."""
 
+    @pytest.mark.store
     def test_verify_not_ok_yields_no_number_answer(self, monkeypatch: pytest.MonkeyPatch) -> None:
         decision = _decide_gold(ANSWERABLE[0])
         assert decision.outcome is Outcome.ALLOW
@@ -128,6 +130,7 @@ class TestRejectIsNotComposed:
         assert answer.prose == ""
         assert not answer.facts
 
+    @pytest.mark.store
     def test_engine_error_yields_no_number_answer_not_a_crash(self) -> None:
         """G14 (kharif 2021 vs the 20-year baseline) is this exact case against
         the real store: ``decide()`` allows it, but the backfill has not
@@ -287,6 +290,7 @@ class TestCaveatSurfacing:
     exactly the way ``decide()`` would attach a real one via
     ``ResolvedRegion.caveats``."""
 
+    @pytest.mark.store
     def test_known_caveat_code_gets_specific_text(self) -> None:
         item = next(i for i in ANSWERABLE if i["id"] == "G01")
         allowed = _decide_gold(item)
@@ -300,6 +304,7 @@ class TestCaveatSurfacing:
             answer.caveats
         )
 
+    @pytest.mark.store
     def test_unknown_caveat_code_still_surfaces_by_code(self) -> None:
         item = next(i for i in ANSWERABLE if i["id"] == "G01")
         allowed = _decide_gold(item)
@@ -309,6 +314,7 @@ class TestCaveatSurfacing:
 
 
 class TestProvenanceErrorIsNotWithheld:
+    @pytest.mark.store
     def test_stale_store_still_composes_the_number(self, monkeypatch: pytest.MonkeyPatch) -> None:
         item = next(i for i in ANSWERABLE if i["id"] == "G01")
         decision = _decide_gold(item)
@@ -342,6 +348,7 @@ class TestNumberProvenance:
     #: computed figure either - same reasoning as the ISO-date exclusion above.
     _YEAR_RANGE_RE = re.compile(r"\d{4}-\d{4}")
 
+    @pytest.mark.store
     @pytest.mark.parametrize("item_id", ["G01", "G03", "G13", "G09"])
     def test_every_number_in_prose_is_in_facts(self, item_id: str) -> None:
         item = next(i for i in ANSWERABLE if i["id"] == item_id)

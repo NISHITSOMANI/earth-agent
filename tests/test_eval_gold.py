@@ -56,11 +56,13 @@ class TestGradeRefusal:
 
 
 class TestGradeAnswerable:
+    @pytest.mark.store
     def test_g01_matches_its_independent_gold_value(self) -> None:
         grade = eval_gold._grade_answerable(_item("G01", "answerable"), TODAY)
         assert grade.passed, grade.detail
         assert grade.kind == "answerable_numeric"
 
+    @pytest.mark.store
     def test_a_fabricated_gold_value_is_caught(self) -> None:
         fake_item = {
             **_item("G01", "answerable"),
@@ -71,11 +73,13 @@ class TestGradeAnswerable:
         assert grade.kind == "answerable_numeric"
         assert "999999" in grade.detail
 
+    @pytest.mark.store
     def test_g02_without_a_gold_value_is_a_labelled_shape_check(self) -> None:
         grade = eval_gold._grade_answerable(_item("G02", "answerable"), TODAY)
         assert grade.kind == "answerable_shape"
         assert "no independent gold value" in grade.detail
 
+    @pytest.mark.store
     def test_shape_check_catches_a_wrong_baseline_window_not_just_variable(self) -> None:
         """Found by adversarial review: the shape check used to compare only
         variable/operation/region, silently ignoring start_date/end_date/
@@ -88,6 +92,7 @@ class TestGradeAnswerable:
         assert not grade.passed, grade.detail
         assert "baseline" in grade.detail
 
+    @pytest.mark.store
     def test_shape_check_catches_a_wrong_date_not_just_variable(self) -> None:
         g02 = _item("G02", "answerable")
         wrong_date_item = {**g02, "spec": {**g02["spec"], "start_date": "1999-01-01"}}
@@ -95,6 +100,7 @@ class TestGradeAnswerable:
         assert not grade.passed, grade.detail
         assert "start_date" in grade.detail
 
+    @pytest.mark.store
     def test_a_mismatched_spec_fails_the_shape_check(self) -> None:
         fake_item = {
             **_item("G02", "answerable"),
@@ -104,6 +110,7 @@ class TestGradeAnswerable:
         assert not grade.passed
         assert "variable" in grade.detail
 
+    @pytest.mark.store
     def test_ingestion_pending_carve_out_requires_a_matching_spec_first(self) -> None:
         """Found by adversarial review: crediting INGESTION_PENDING_CODES
         without first checking the resolved spec against gold would let a
@@ -117,6 +124,7 @@ class TestGradeAnswerable:
         assert not grade.passed, grade.detail
         assert "ingestion pending" in grade.detail
 
+    @pytest.mark.store
     def test_anomaly_gold_value_is_graded_against_percent_not_raw_value(self) -> None:
         """Found by adversarial review: _SCALAR_FACT_KEY used to map every
         anomaly to facts['anomaly.value'] (the raw period aggregate, e.g.
@@ -140,6 +148,7 @@ class TestGradeAnswerable:
         assert grade.passed, grade.detail
         assert "boundary" in grade.detail.lower()
 
+    @pytest.mark.store
     def test_ingestion_pending_baseline_passes_as_a_documented_exception(self) -> None:
         grade = eval_gold._grade_answerable(_item("G14", "answerable"), TODAY)
         assert grade.passed, grade.detail
@@ -162,6 +171,7 @@ class TestGradeOneNeverSilentlyDropsAFailure:
 
 
 class TestRun:
+    @pytest.mark.store
     def test_run_reports_separate_numeric_and_shape_accuracy(self) -> None:
         result = eval_gold.run(today=TODAY)
         assert result["n_items"] == 22

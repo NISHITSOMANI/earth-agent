@@ -94,4 +94,5 @@ markers = [
     "network: test requires network access (deselect with '-m \"not network\"')",
     "earthdata: test requires Earthdata Login credentials",
     "slow: test takes more than a few seconds",
+    "store: test reads the real derived store under data/derived (never committed; skipped when absent, see tests/conftest.py)",
 ]
