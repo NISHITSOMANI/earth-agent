@@ -372,6 +372,28 @@ blockquote.rewrite {
   line-height: 1.6;
 }
 
+/* ADR 0038: the AI-written report above the computed answer. */
+.report {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--accent);
+  background: var(--paper);
+  border-radius: var(--radius-sm);
+}
+.report-headline {
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.report-points li { margin-bottom: var(--space-1); }
+.report-figures caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: var(--space-1);
+}
+.report-figures th { width: 35%; }
+.report-note { font-size: 0.9rem; }
+
 .result-table th { width: 40%; }
 .num-left { font-variant-numeric: tabular-nums; }
 .map-note { font-size: 0.85rem; }

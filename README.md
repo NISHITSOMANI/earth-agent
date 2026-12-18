@@ -118,6 +118,12 @@ running and `EARTH_AGENT_REWRITE_MODEL=qwen3.5:2b-q4_K_M` in `.env`, a question 
 computed. The model never supplies a number. See
 [ADR 0037](docs/decisions/0037-local-model-rewrites-unreadable-questions-user-confirms.md).
 
+**Optional: an AI-written report around each answer.** With `EARTH_AGENT_REPORT_MODEL=qwen3.5:2b-q4_K_M`
+also set, the model picks which extra figures help (wettest day, compared with normal, month by month,
+...), the app computes them, and the model writes a short report around them with placeholders that the
+app fills in, so no number ever comes from the model. It adds roughly 25-35 s per answer on a laptop
+CPU. See [ADR 0038](docs/decisions/0038-ai-written-report-app-fills-every-number.md).
+
 Interactive API docs are at `/api/docs`. Settings are environment variables prefixed `EARTH_AGENT_API_`
 (see [`src/earth_agent/api/settings.py`](src/earth_agent/api/settings.py)); the job model is described in
 [ADR 0031](docs/decisions/0031-api-job-model-and-the-one-door-into-the-agent.md).

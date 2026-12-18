@@ -31,6 +31,11 @@ import pytest
 # explicitly - so it is forced off here, before any settings are cached.
 # An environment variable outranks .env in pydantic-settings.
 os.environ["EARTH_AGENT_REWRITE_MODEL"] = ""
+# ADR 0038: the same for the report step.
+os.environ["EARTH_AGENT_REPORT_MODEL"] = ""
+# A developer may raise their own monthly answer allowance in .env for local
+# testing; the quota tests are written against the product's default of 20.
+os.environ["EARTH_AGENT_API_FREE_ANSWERS_PER_MONTH"] = "20"
 
 
 #: Products whose per-day files the store-backed tests read. Both must be

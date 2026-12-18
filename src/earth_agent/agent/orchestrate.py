@@ -75,8 +75,9 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, StateGraph
 from langgraph.types import interrupt
 
-from earth_agent.agent.compose import compose
+from earth_agent.agent.compose import Answer, ChartPoint, compose
 from earth_agent.agent.refuse import Decision, Outcome, decide, resume_clarified
+from earth_agent.agent.report import ReportModel, build_report
 from earth_agent.agent.rewrite import REWRITABLE_CODES, Rewriter, accept_rewrite
 from earth_agent.engine.provenance import ProvenanceCard
 from earth_agent.engine.spec import QuerySpec
@@ -177,6 +178,10 @@ class GraphState(TypedDict, total=False):
     answer_map_data: dict[str, Any]
     answer_provenance: dict[str, Any] | None
     answer_provenance_note: str | None
+    #: ADR 0038: the AI-written report around the answer, or ``None`` - no
+    #: report model, or none passed :func:`~earth_agent.agent.report.build_report`'s
+    #: checks. The answer above stands either way.
+    answer_report: dict[str, Any] | None
 
 
 def _decision_to_state(decision: Decision) -> dict[str, Any]:
@@ -439,18 +444,77 @@ def provenance_to_json(card: ProvenanceCard) -> dict[str, Any]:
     return data
 
 
+def _points_from_json(raw: Any) -> tuple[ChartPoint, ...]:
+    return tuple(ChartPoint(dt.date.fromisoformat(p["date"]), p["value"]) for p in raw or ())
+
+
+def _answer_from_state(state: GraphState) -> Answer:
+    """The composed :class:`Answer` back from graph state, for the report step.
+
+    The inverse of :func:`compose_node`'s serialisation for every field the
+    report and the number guard read: facts, chart and baseline days, chart
+    metadata and region identifiers.
+    """
+    return Answer(
+        ok=True,
+        prose=state.get("answer_prose", ""),
+        facts=dict(state.get("answer_facts", {})),
+        confidence=state.get("answer_confidence", ""),
+        chart_data=_points_from_json(state.get("answer_chart_data")),
+        baseline_chart_data={
+            int(year): _points_from_json(points)
+            for year, points in (state.get("answer_baseline_chart_data") or {}).items()
+        },
+        baseline_values={
+            int(year): value for year, value in (state.get("answer_baseline_values") or {}).items()
+        },
+        chart_meta=dict(state.get("answer_chart_meta", {})),
+        map_data=dict(state.get("answer_map_data", {})),
+    )
+
+
+def _make_report_node(model: ReportModel):
+    """The node that writes the AI report around a composed answer (ADR 0038)."""
+
+    def report_node(state: GraphState) -> dict[str, Any]:
+        if not state.get("answer_ok") or state.get("spec") is None:
+            return {"answer_report": None}
+        spec = QuerySpec.model_validate(state["spec"])
+        try:
+            report = build_report(
+                _question_for(state),
+                spec,
+                tuple(state.get("caveat_codes", ())),
+                _answer_from_state(state),
+                model,
+            )
+        except Exception:
+            # The report is extra: no failure of it - a model, a store read, a
+            # bug here - may cost the user the answer already computed.
+            report = None
+        return {"answer_report": report}
+
+    return report_node
+
+
 def _route(state: GraphState) -> str:
     step = state.get("next_step", "end")
     return END if step == "end" else step
 
 
-def build_graph(checkpointer: Any = None, rewriter: Rewriter | None = None):
+def build_graph(
+    checkpointer: Any = None,
+    rewriter: Rewriter | None = None,
+    reporter: ReportModel | None = None,
+):
     """Compile the ``decide -> compose`` graph, checkpointed when ``checkpointer`` is given.
 
     With a ``rewriter`` (ADR 0037) the graph also has ``rewrite -> confirm ->
     decide`` for a question the parser could not read; without one - tests,
     the CLI, the gold eval and any host with no local model - it is exactly
-    the two-node graph it always was.
+    the two-node graph it always was. With a ``reporter`` (ADR 0038) an
+    answered question also goes through ``report``, which writes the AI
+    report around the answer; a refusal never does.
 
     A checkpointer is required for the CLARIFY interrupt to be resumable at
     all (LangGraph needs somewhere to persist state across the pause) and
@@ -468,7 +532,17 @@ def build_graph(checkpointer: Any = None, rewriter: Rewriter | None = None):
 
     graph = StateGraph(GraphState)
     graph.add_node("decide", decide_and_route)
-    graph.add_node("compose", compose_node)
+    if reporter is None:
+        graph.add_node("compose", compose_node)
+    else:
+
+        def compose_and_route(state: GraphState) -> dict[str, Any]:
+            result = compose_node(state)
+            result["next_step"] = "report" if result.get("answer_ok") else "end"
+            return result
+
+        graph.add_node("compose", compose_and_route)
+        graph.add_node("report", _make_report_node(reporter))
     graph.set_entry_point("decide")
     if rewriter is None:
         graph.add_conditional_edges("decide", _route, {"compose": "compose", END: END})
@@ -480,7 +554,11 @@ def build_graph(checkpointer: Any = None, rewriter: Rewriter | None = None):
         )
         graph.add_conditional_edges("rewrite", _route, {"confirm": "confirm", END: END})
         graph.add_conditional_edges("confirm", _route, {"decide": "decide", END: END})
-    graph.add_edge("compose", END)
+    if reporter is None:
+        graph.add_edge("compose", END)
+    else:
+        graph.add_conditional_edges("compose", _route, {"report": "report", END: END})
+        graph.add_edge("report", END)
     return graph.compile(checkpointer=checkpointer)
 
 

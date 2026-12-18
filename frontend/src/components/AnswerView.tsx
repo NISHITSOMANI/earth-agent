@@ -1,6 +1,7 @@
 import { api, type Answer } from "../lib/api";
 import { AnomalyChart, SeriesChart, unitLabel } from "./Charts";
 import { ProvenancePanel } from "./ProvenancePanel";
+import { ReportView } from "./ReportView";
 import { ResultTable } from "./ResultTable";
 import { Badge } from "./ui";
 
@@ -81,6 +82,8 @@ export function AnswerView({
 
   return (
     <div className="answer stack">
+      {answer.report ? <ReportView report={answer.report} /> : null}
+      {answer.report ? <h3>The computed answer</h3> : null}
       <p className="answer-prose">{answer.prose}</p>
       <div className="row">
         <Badge tone={CONFIDENCE_TONE[answer.confidence] ?? "info"}>Confidence: {answer.confidence}</Badge>

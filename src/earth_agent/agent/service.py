@@ -47,6 +47,7 @@ __all__ = [
     "StepInfo",
     "TurnResult",
     "TurnStatus",
+    "default_reporter",
     "default_rewriter",
     "export_reproduction",
     "freshness_summary",
@@ -72,6 +73,7 @@ STEPS: tuple[StepInfo, ...] = (
     StepInfo("decide", "Reading the question and checking it can be answered"),
     StepInfo("rewrite", "Rewording an unclear question with the local AI model"),
     StepInfo("compose", "Computing from NASA data, verifying it, and checking every number"),
+    StepInfo("report", "Writing a report with the local AI model (the app fills in every number)"),
 )
 
 StepCallback = Callable[[str, str], None]
@@ -135,6 +137,7 @@ def _answer_from_state(state: dict[str, Any]) -> dict[str, Any]:
         "map_data": dict(state.get("answer_map_data", {})),
         "provenance": state.get("answer_provenance"),
         "provenance_note": state.get("answer_provenance_note"),
+        "report": state.get("answer_report"),
     }
 
 
@@ -185,7 +188,10 @@ class AgentRunner:
     """
 
     def __init__(
-        self, checkpointer: Any, rewriter: Callable[[str], str | None] | None = None
+        self,
+        checkpointer: Any,
+        rewriter: Callable[[str], str | None] | None = None,
+        reporter: Any = None,
     ) -> None:
         if checkpointer is None:
             # Without a checkpointer a clarification can never be resumed -
@@ -193,6 +199,9 @@ class AgentRunner:
             raise ValueError("AgentRunner needs a checkpointer; see open_checkpointer()")
         self._checkpointer = checkpointer
         self._rewriter = rewriter
+        #: A :class:`~earth_agent.agent.report.ReportModel` (ADR 0038), typed
+        #: loosely so this module need not import the report module eagerly.
+        self._reporter = reporter
         self._graph: Any = None
         self._lock = threading.Lock()
 
@@ -201,7 +210,11 @@ class AgentRunner:
             if self._graph is None:
                 from earth_agent.agent.orchestrate import build_graph
 
-                self._graph = build_graph(checkpointer=self._checkpointer, rewriter=self._rewriter)
+                self._graph = build_graph(
+                    checkpointer=self._checkpointer,
+                    rewriter=self._rewriter,
+                    reporter=self._reporter,
+                )
             return self._graph
 
     def ask(
@@ -253,7 +266,7 @@ class AgentRunner:
                 # user's yes/no, not a step of its own.
                 on_step("rewrite" if node == "confirm" else node, "done")
                 next_step = (payload or {}).get("next_step")
-                if next_step in ("compose", "rewrite", "decide"):
+                if next_step in ("compose", "rewrite", "decide", "report"):
                     on_step(next_step, "running")
 
         state = dict(graph.get_state(config).values)
@@ -288,6 +301,27 @@ def default_rewriter() -> Callable[[str], str | None] | None:
         settings.ollama_base_url,
         settings.rewrite_model,
         timeout_s=settings.rewrite_timeout_seconds,
+    )
+
+
+def default_reporter() -> Any:
+    """The report model this machine is configured for, or ``None`` (ADR 0038).
+
+    Set ``EARTH_AGENT_REPORT_MODEL`` (an Ollama model tag) to turn it on.
+    Unset - the default, and every serverless host - an answer has no AI
+    report, only the composed answer it always had.
+    """
+    from earth_agent.config import get_settings
+
+    settings = get_settings()
+    if not settings.report_model:
+        return None
+    from earth_agent.agent.report import ollama_report_model
+
+    return ollama_report_model(
+        settings.ollama_base_url,
+        settings.report_model,
+        timeout_s=settings.report_timeout_seconds,
     )
 
 

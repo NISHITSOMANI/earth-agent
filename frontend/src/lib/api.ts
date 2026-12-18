@@ -70,6 +70,28 @@ export interface Answer {
   map_data: MapData;
   provenance: Provenance | null;
   provenance_note: string | null;
+  /** ADR 0038: the AI-written report around the answer, when a local model is configured. */
+  report?: Report | null;
+}
+
+/**
+ * Written by a local language model from placeholders; every number and date
+ * in it was filled in by the server from computed results and passed the
+ * number guard (ADR 0038). Absent when no model is configured or no report
+ * passed the checks.
+ */
+export interface Report {
+  model: string;
+  headline: string;
+  /** "app" when every headline the model wrote failed a check. */
+  headline_by: "ai" | "app";
+  key_points: string[];
+  summary: string;
+  figures: { label: string; value: string }[];
+  unavailable: { label: string; reason: string }[];
+  analyses: string[];
+  planned_by: string;
+  sentences_dropped: number;
 }
 
 export interface ClarificationOption {

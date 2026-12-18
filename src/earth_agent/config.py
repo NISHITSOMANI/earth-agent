@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     #: with no local model.
     rewrite_model: str | None = Field(default=None)
     rewrite_timeout_seconds: float = Field(default=60.0)
+    #: ADR 0038: the Ollama model that chooses extra analyses and writes the
+    #: report around a computed answer, with every number filled in by the
+    #: app. Unset (or empty) turns the report step off - the default, and the
+    #: only possibility on a host with no local model.
+    report_model: str | None = Field(default=None)
+    report_timeout_seconds: float = Field(default=120.0)
 
     # --- Behaviour ---------------------------------------------------------
     # Hard ceiling for a single answer, in seconds. Product requirement U1.
