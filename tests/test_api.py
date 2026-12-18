@@ -507,3 +507,53 @@ def _a_real_spec():
     decision = decide(SURAT, today=dt.date(2026, 12, 17))
     assert decision.outcome is Outcome.ALLOW
     return decision.spec
+
+
+class TestCheckpointerUrls:
+    def test_an_unknown_scheme_is_refused_not_guessed(self) -> None:
+        from earth_agent.agent.service import open_checkpointer
+
+        with (
+            pytest.raises(ValueError, match="unsupported checkpoint url"),
+            open_checkpointer("mysql://x"),
+        ):
+            pass
+
+    def test_a_postgres_url_builds_a_checked_pool_and_sets_up_the_tables(self, monkeypatch) -> None:
+        """No Postgres in CI: the pool and saver are replaced, and the test checks
+        what open_checkpointer asks of them - a connection check (Neon drops
+        idle connections), no prepared statements (PgBouncer), setup() once,
+        and the pool closed on exit."""
+        import langgraph.checkpoint.postgres as pg
+        import psycopg_pool
+
+        from earth_agent.agent.service import open_checkpointer
+
+        seen: dict = {}
+
+        class FakePool:
+            check_connection = staticmethod(lambda conn: None)
+
+            def __init__(self, conninfo, **kwargs):
+                seen["conninfo"], seen["kwargs"] = conninfo, kwargs
+
+            def close(self):
+                seen["closed"] = True
+
+        class FakeSaver:
+            def __init__(self, pool):
+                seen["pool"] = pool
+
+            def setup(self):
+                seen["setup"] = seen.get("setup", 0) + 1
+
+        monkeypatch.setattr(psycopg_pool, "ConnectionPool", FakePool)
+        monkeypatch.setattr(pg, "PostgresSaver", FakeSaver)
+        with open_checkpointer("postgres://u:p@host/db?sslmode=require") as saver:
+            assert isinstance(saver, FakeSaver)
+        assert seen["conninfo"] == "postgresql://u:p@host/db?sslmode=require"
+        assert seen["kwargs"]["kwargs"]["prepare_threshold"] == 0
+        assert seen["kwargs"]["kwargs"]["autocommit"] is True
+        assert seen["kwargs"]["check"] is FakePool.check_connection
+        assert seen["setup"] == 1
+        assert seen["closed"] is True

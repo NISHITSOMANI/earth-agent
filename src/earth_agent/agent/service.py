@@ -249,6 +249,13 @@ def open_checkpointer(url: str) -> Iterator[Any]:
       host that may route the resume to a different instance.
     * ``sqlite:///<path>`` - :func:`~earth_agent.agent.orchestrate.open_checkpointer`,
       the P3-09 audit trail. Survives restarts on one machine.
+    * ``postgres://`` / ``postgresql://`` (P4-13) - LangGraph's Postgres saver,
+      shared by every instance of a serverless deployment, so a clarification
+      paused on one instance can be resumed on another (the gap ADR 0033 left
+      open). A small pool that checks each connection before use, because a
+      scaled-to-zero Neon database drops idle connections; ``prepare_threshold
+      =0`` because Neon's pooled endpoint (PgBouncer) cannot hold prepared
+      statements across transactions.
 
     Anything else is refused rather than guessed at.
     """
@@ -263,7 +270,30 @@ def open_checkpointer(url: str) -> Iterator[Any]:
         with _open_sqlite(Path(url.removeprefix("sqlite:///"))) as saver:
             yield saver
         return
-    raise ValueError(f"unsupported checkpoint url {url!r}: expected 'memory' or 'sqlite:///<path>'")
+    if url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
+        from langgraph.checkpoint.postgres import PostgresSaver
+        from psycopg.rows import dict_row
+        from psycopg_pool import ConnectionPool
+
+        pool = ConnectionPool(
+            "postgresql://" + url.split("://", 1)[1],
+            min_size=0,
+            max_size=2,
+            open=True,
+            check=ConnectionPool.check_connection,
+            kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        )
+        try:
+            saver = PostgresSaver(pool)
+            saver.setup()  # idempotent: creates LangGraph's tables on first use
+            yield saver
+        finally:
+            pool.close()
+        return
+    raise ValueError(
+        f"unsupported checkpoint url {url!r}: expected 'memory', 'sqlite:///<path>' or a "
+        "postgresql:// URL"
+    )
 
 
 #: The products the served answers read. Both must be present for the service

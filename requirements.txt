@@ -1,0 +1,17 @@
+# Runtime dependencies of the deployed API function (Vercel, P4-13).
+# Mirrors pyproject.toml's base + data (runtime subset) + orchestration + api
+# groups. Only what answering a question imports: no xarray, earthaccess,
+# h5netcdf, shapely, pandas or pyarrow - ingestion runs elsewhere (ADR 0008),
+# and the serving path reads Parquet through DuckDB alone (ADR 0036).
+pydantic>=2.9
+pydantic-settings>=2.5
+pyyaml>=6.0
+numpy>=1.26
+duckdb>=1.1
+langgraph>=0.2
+langgraph-checkpoint-sqlite>=2.0
+langgraph-checkpoint-postgres>=2.0
+fastapi>=0.115
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+argon2-cffi>=23.1

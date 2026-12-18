@@ -1,0 +1,30 @@
+# What the Vercel CLI uploads (P4-13). An allow-list: everything is ignored
+# unless re-included below. data/ is never committed to git, but the deployed
+# function must carry the derived store, so it is uploaded from the working
+# copy - and only the two served products' Parquet, never raw granules or the
+# boundary geometry (ADR 0012).
+/*
+!/api
+!/src
+!/frontend
+!/data
+!/pyproject.toml
+!/requirements.txt
+!/vercel.json
+!/.python-version
+
+/frontend/node_modules
+/frontend/dist
+/frontend/*.tsbuildinfo
+
+/data/*
+!/data/derived
+/data/derived/*
+!/data/derived/store
+!/data/derived/freshness
+/data/derived/store/*
+!/data/derived/store/GPM_3IMERGDL
+!/data/derived/store/M2SDNXSLV
+
+**/__pycache__
+**/*.pyc

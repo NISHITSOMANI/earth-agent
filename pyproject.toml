@@ -59,6 +59,8 @@ llm = [
 orchestration = [
     "langgraph>=0.2",
     "langgraph-checkpoint-sqlite>=2.0",
+    # P4-13: a checkpointer every serverless instance shares (Neon Postgres).
+    "langgraph-checkpoint-postgres>=2.0",
 ]
 
 # P4: the HTTP service. Kept separate so the engine, the ingestion tools and the
