@@ -48,6 +48,8 @@ __all__ = [
     "JobStatus",
     "JobStore",
     "StepRecord",
+    "job_from_document",
+    "job_to_document",
 ]
 
 log = logging.getLogger("earth_agent.api.jobs")
@@ -148,6 +150,61 @@ class Job:
         }
 
 
+def _parse(moment: str | None) -> dt.datetime | None:
+    return dt.datetime.fromisoformat(moment) if moment is not None else None
+
+
+def job_to_document(job: Job) -> dict[str, Any]:
+    """The job as storable JSON - everything, including the owner, lossless."""
+    return {
+        "id": job.id,
+        "question": job.question,
+        "today": job.today.isoformat(),
+        "status": job.status.value,
+        "created_at": job.created_at.isoformat(),
+        "updated_at": job.updated_at.isoformat(),
+        "steps": [
+            {
+                "name": step.name,
+                "label": step.label,
+                "state": step.state,
+                "started_at": step.started_at.isoformat() if step.started_at else None,
+                "finished_at": step.finished_at.isoformat() if step.finished_at else None,
+            }
+            for step in job.steps
+        ],
+        "result": job.result,
+        "error": job.error,
+        "turns": job.turns,
+        "owner_id": job.owner_id,
+    }
+
+
+def job_from_document(document: dict[str, Any]) -> Job:
+    return Job(
+        id=document["id"],
+        question=document["question"],
+        today=dt.date.fromisoformat(document["today"]),
+        status=JobStatus(document["status"]),
+        created_at=dt.datetime.fromisoformat(document["created_at"]),
+        updated_at=dt.datetime.fromisoformat(document["updated_at"]),
+        steps=[
+            StepRecord(
+                name=step["name"],
+                label=step["label"],
+                state=step["state"],
+                started_at=_parse(step["started_at"]),
+                finished_at=_parse(step["finished_at"]),
+            )
+            for step in document["steps"]
+        ],
+        result=document["result"],
+        error=document["error"],
+        turns=document["turns"],
+        owner_id=document["owner_id"],
+    )
+
+
 class JobStore(Protocol):
     """Where jobs live. Every read returns a snapshot the caller may not mutate
     into the store; every write goes through :meth:`update`, atomically."""
@@ -229,11 +286,15 @@ class JobService:
         *,
         executor: Executor | None,
         today: Callable[[], dt.date] = lambda: _utcnow().date(),
+        on_turn_finished: Callable[[Job], None] | None = None,
     ) -> None:
         self._store = store
         self._runner = runner
         self._executor = executor
         self._today = today
+        #: Called with the job after every turn ends, failed turns included -
+        #: P4-04 records the answer and the audit event here.
+        self._on_turn_finished = on_turn_finished
 
     def get(self, job_id: str) -> Job | None:
         return self._store.get(job_id)
@@ -331,7 +392,7 @@ class JobService:
                 }
                 _close_steps(job)
 
-            self._store.update(job_id, _fail)
+            self._finished(self._store.update(job_id, _fail))
             return
 
         def _finish(job: Job) -> None:
@@ -344,7 +405,17 @@ class JobService:
             )
             _close_steps(job)
 
-        self._store.update(job_id, _finish)
+        self._finished(self._store.update(job_id, _finish))
+
+    def _finished(self, job: Job) -> None:
+        if self._on_turn_finished is None:
+            return
+        try:
+            self._on_turn_finished(job)
+        except Exception:
+            # The user still gets their answer; a failure to *record* it is an
+            # operational fault for the logs, not a reason to withhold it.
+            log.exception("recording job %s turn %s failed", job.id, job.turns)
 
 
 def _close_steps(job: Job) -> None:

@@ -290,7 +290,7 @@ Task line format (used by the issue script):
 - [x] **P4-01** | api | FastAPI service skeleton: async job model, health check, config, error format | 2d | P3-07 | Service starts; a job can be submitted and polled
 - [x] **P4-02** | api | Authentication and user accounts | 3d | P4-01 | Sign-up/login works; provider choice recorded as a decision
 - [ ] **P4-03** | api | Quotas (20 answers/month free), rate limits and a global spend/usage ceiling | 2d | P4-02 | 21st answer in a month is blocked with a clear message; tests included
-- [ ] **P4-04** | api | Answer storage, history and audit log in Postgres | 2d | P4-01 | Every answer saved with inputs, outputs, versions and timings
+- [x] **P4-04** | api | Answer storage, history and audit log in Postgres | 2d | P4-01 | Every answer saved with inputs, outputs, versions and timings
 - [ ] **P4-05** | web | React app scaffold, routing and basic design system | 2d | — | App deploys to the free host; CI builds it
 - [ ] **P4-06** | web | Chat UI with progress status | 3d | P4-05, P4-01 | A question goes through and shows step-by-step status
 - [ ] **P4-07** | web | Map view (district shading) | 3d | P4-06 | District result shown on a map with legend
@@ -413,11 +413,11 @@ Record every decision in `docs/decisions/` with date and reason.
 | P1 | 29 | | 13 / 13 | ✅ G1 | Full 1998–2026 history backfilled (both products, independently re-verified end to end, 2026-12-17); +P1-12 (credential-free alternative evaluated, Earthdata kept), +P1-13 (boundary currency) |
 | P2 | 17.5 | | 8 / 8 | ✅ G2 (1 waiver) | Golden tests and verifier passed outright; notebook reproduction waived "in CI" specifically (passes locally, no store in the hosted job). P2-05/06 cut: a district is ~1 MERRA-2 cell |
 | P3 | 20 | | 9 / 9 | ✅ G3 (1 criterion deferred) | Refusal accuracy, number guard, clarify-not-guess and the LangGraph layering boundary all PASSED; ≥90% numeric accuracy formally NOT MET — only one gold item (G01) has an independently-verified value, the rest need P5-01's benchmark by design. +P3-09 LangGraph orchestration (ADR 0010). P3-01/02 cut: already built in P0-07/P2-01 |
-| P4 | 28 | | 2 / 13 | ☐ G4 | **In progress.** P4-01 ([ADR 0031](docs/decisions/0031-api-job-model-and-the-one-door-into-the-agent.md)), P4-02 ([ADR 0032](docs/decisions/0032-authentication-self-built-password-and-server-sessions.md), D-AUTH resolved). CI repaired first (red since 2026-12-15). Order from here: P4-04 before P4-03, since quotas count stored answers |
+| P4 | 28 | | 3 / 13 | ☐ G4 | **In progress.** P4-01 ([ADR 0031](docs/decisions/0031-api-job-model-and-the-one-door-into-the-agent.md)), P4-02 ([ADR 0032](docs/decisions/0032-authentication-self-built-password-and-server-sessions.md), D-AUTH resolved), P4-04 ([ADR 0033](docs/decisions/0033-answer-storage-is-a-record-not-a-recomputation.md)). CI repaired first (red since 2026-12-15). Order from here: P4-04 before P4-03, since quotas count stored answers |
 | P5 | 11.5 | | 0 / 6 | ☐ G5 | |
 | P6 | 9.5 | | 0 / 5 | ☐ G6 | |
 | P7 | 4.5 | | 0 / 5 | ☐ G7 | |
-| **Total** | **129.5** | | **43 / 70** | | **0.5 days of buffer.** Anything added now must displace something |
+| **Total** | **129.5** | | **44 / 70** | | **0.5 days of buffer.** Anything added now must displace something |
 
 ---
 

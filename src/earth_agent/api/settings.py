@@ -46,9 +46,6 @@ class ApiSettings(BaseSettings):
     #: Where paused (clarification) turns are kept between requests:
     #: ``memory`` or ``sqlite:///<path>`` - see earth_agent.agent.service.
     checkpoint_url: str = "memory"
-    #: The in-memory job store's bound, so a long-running process cannot grow
-    #: without limit. Oldest finished jobs are dropped first.
-    max_jobs_in_memory: int = Field(default=1000, ge=10)
 
     # --- Requests -------------------------------------------------------------
     question_max_chars: int = Field(default=500, ge=20, le=5000)

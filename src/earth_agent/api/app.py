@@ -35,13 +35,14 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from earth_agent import __version__
 from earth_agent.agent.service import AgentRunner, open_checkpointer, store_present
-from earth_agent.api import auth
+from earth_agent.api import answers, auth
 from earth_agent.api.auth import CurrentUser, User
 from earth_agent.api.db import Database
 from earth_agent.api.errors import ApiError, install_error_handling
-from earth_agent.api.jobs import InMemoryJobStore, JobConflict, JobService, RunnerLike
+from earth_agent.api.jobs import Job, JobConflict, JobService, RunnerLike
 from earth_agent.api.security import install_request_guards
 from earth_agent.api.settings import ApiSettings
+from earth_agent.api.storage import SqlJobStore, answer_id_for, record_answer
 
 __all__ = ["create_app"]
 
@@ -98,6 +99,11 @@ def _jobs(request: Request) -> JobService:
     return request.app.state.jobs
 
 
+def _job_json(job: Job) -> dict[str, Any]:
+    # answer_id: where this turn is stored, for history and sharing (P4-04, P4-11).
+    return {**job.to_json(), "answer_id": answer_id_for(job)}
+
+
 def _job_or_404(request: Request, job_id: str, user: User):
     job = _jobs(request).get(job_id)
     # Someone else's job is "not found", never "forbidden": a different answer
@@ -131,7 +137,7 @@ def health(request: Request) -> dict[str, Any]:
 
 def _accepted(request: Request, job) -> JSONResponse:
     return JSONResponse(
-        job.to_json(),
+        _job_json(job),
         status_code=202,
         headers={"Location": str(request.url_for("get_job", job_id=job.id))},
     )
@@ -160,7 +166,7 @@ def submit_job(request: Request, body: AskRequest, user: CurrentUser) -> JSONRes
 
 @router.get("/jobs/{job_id}", name="get_job")
 def get_job(request: Request, job_id: str, user: CurrentUser) -> dict[str, Any]:
-    return _job_or_404(request, job_id, user).to_json()
+    return _job_json(_job_or_404(request, job_id, user))
 
 
 @router.post("/jobs/{job_id}/clarify", status_code=202)
@@ -196,10 +202,12 @@ def create_app(
         if settings.job_execution == "thread"
         else None
     )
+    db = Database(settings.database_url)
     jobs = JobService(
-        InMemoryJobStore(max_jobs=settings.max_jobs_in_memory),
+        SqlJobStore(db),
         _LazyRunner(settings.checkpoint_url, runner_factory, stack),
         executor=executor,
+        on_turn_finished=lambda job: record_answer(db, job),
     )
 
     @contextlib.asynccontextmanager
@@ -221,7 +229,7 @@ def create_app(
     )
     app.state.settings = settings
     app.state.jobs = jobs
-    app.state.db = Database(settings.database_url)
+    app.state.db = db
     app.state.started_at = dt.datetime.now(dt.UTC)
 
     # Guards first, so the request-id middleware (added second) is outermost and
@@ -238,4 +246,5 @@ def create_app(
     )
     app.include_router(router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
+    app.include_router(answers.router, prefix="/api")
     return app

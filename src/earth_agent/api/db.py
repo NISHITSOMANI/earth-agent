@@ -196,6 +196,13 @@ class Database:
         self.engine = _make_engine(url)
         self._ready = False
         self._lock = threading.Lock()
+        #: SQLite allows one writer at a time, and the in-memory database used
+        #: in tests is a single shared connection that must never be used by
+        #: two threads at once. So on SQLite every transaction is serialised
+        #: here; Postgres keeps real concurrency (and row locks, see
+        #: storage.SqlJobStore). Re-entrant, so a transaction may be opened
+        #: while another on the same thread is already held.
+        self._serial = threading.RLock() if self.engine.dialect.name == "sqlite" else None
 
     def _ensure_schema(self) -> None:
         if self._ready:
@@ -218,7 +225,11 @@ class Database:
     def begin(self) -> Iterator[Connection]:
         """A connection inside one transaction: committed on success, rolled back on error."""
         self._ensure_schema()
-        with self.engine.begin() as connection:
+        if self._serial is None:
+            with self.engine.begin() as connection:
+                yield connection
+            return
+        with self._serial, self.engine.begin() as connection:
             yield connection
 
 
