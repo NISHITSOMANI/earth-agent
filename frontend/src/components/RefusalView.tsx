@@ -27,6 +27,10 @@ const RULES: Record<string, Rule> = {
     title: "That isn't something this tool measures",
     why: "earth-agent answers questions about rainfall and air temperature only, from two NASA datasets it can cite exactly. Air quality, soil moisture, wind and other variables are outside what it can stand behind.",
   },
+  variable_not_found: {
+    title: "We couldn't find rainfall or temperature in your question",
+    why: "earth-agent answers questions about rainfall and air temperature. Words are matched exactly, so a misspelling isn't recognised - and we never guess which one you meant, because a guess would answer a question you didn't ask.",
+  },
   sub_grid_scale: {
     title: "That is smaller than the data can see",
     why: "The satellite rainfall data comes in cells about 11 km across (temperature cells are about 55 km). A farm, a village or a single coordinate sits inside one cell, so any number for it would be the cell's average presented as if it were local. The honest unit is the district.",

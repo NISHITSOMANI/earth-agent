@@ -63,7 +63,9 @@ from earth_agent.agent.parser import (
     CODE_QUERY_INVALID,
     CODE_REGION_NOT_FOUND,
     CODE_RUN_POLICY_UNSUPPORTED,
+    CODE_VARIABLE_NOT_FOUND,
     CODE_VARIABLE_OUT_OF_SCOPE,
+    near_miss_variable_word,
     parse_question,
 )
 from earth_agent.agent.parser import _detect_variable as _parser_detect_variable
@@ -193,6 +195,20 @@ def _on_parser_failure(code: str, message: str, question_lower: str) -> Decision
             code,
             message,
             "ask about precipitation (rainfall) or temperature for an Indian district or state instead",
+        )
+    if code == CODE_VARIABLE_NOT_FOUND:
+        near = near_miss_variable_word(question_lower)
+        if near is not None:
+            written, meant = near
+            return _refuse(
+                code,
+                message,
+                f"did you mean '{meant}'? Ask again with '{meant}' in place of '{written}'",
+            )
+        return _refuse(
+            code,
+            message,
+            "name rainfall or temperature, e.g. 'rainfall in Pune during the 2023 monsoon'",
         )
     if code == CODE_RUN_POLICY_UNSUPPORTED:
         # Which run (Final vs Late) the question names a distinction for
@@ -380,6 +396,7 @@ def decide(question: str, today: dt.date | None = None) -> Decision:
         message = parsed.errors[0] if parsed.errors else "the question could not be translated"
         if code == CODE_QUERY_INVALID or code not in (
             CODE_VARIABLE_OUT_OF_SCOPE,
+            CODE_VARIABLE_NOT_FOUND,
             CODE_RUN_POLICY_UNSUPPORTED,
             CODE_REGION_NOT_FOUND,
             CODE_DATE_NOT_FOUND,

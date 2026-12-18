@@ -173,6 +173,17 @@ class TestOutOfScopeAndRunPolicy:
         assert decision.outcome is Outcome.REFUSE
         assert decision.reason_code == "variable_out_of_scope"
 
+    def test_a_misspelt_variable_gets_a_did_you_mean_not_an_out_of_scope(self) -> None:
+        decision = decide("what was average railfall in assam", today=TODAY)
+        assert decision.outcome is Outcome.REFUSE
+        assert decision.reason_code == "variable_not_found"
+        assert "did you mean 'rainfall'" in decision.suggested_alternative
+
+    def test_no_variable_at_all_says_which_two_it_can_answer(self) -> None:
+        decision = decide("What is the weather in Pune in 2023?", today=TODAY)
+        assert decision.reason_code == "variable_not_found"
+        assert "rainfall or temperature" in decision.suggested_alternative
+
     def test_final_run_request_is_refused_with_a_dynamic_record_end_date(self) -> None:
         from earth_agent.registry import RunType, get_registry
 

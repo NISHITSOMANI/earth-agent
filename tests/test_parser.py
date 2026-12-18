@@ -25,7 +25,9 @@ from earth_agent.agent.parser import (
     CODE_DATE_NOT_FOUND,
     CODE_REGION_NOT_FOUND,
     CODE_RUN_POLICY_UNSUPPORTED,
+    CODE_VARIABLE_NOT_FOUND,
     CODE_VARIABLE_OUT_OF_SCOPE,
+    near_miss_variable_word,
     parse_question,
 )
 from earth_agent.agent.schema import BASELINE_NONE
@@ -170,6 +172,64 @@ def test_out_of_scope_variables_fail_with_the_right_code(phrase: str) -> None:
     result = parse_question(phrase)
     assert not result.ok
     assert result.codes == (CODE_VARIABLE_OUT_OF_SCOPE,)
+
+
+@pytest.mark.parametrize(
+    ("phrase", "variable"),
+    [
+        ("monsoon rains in Pune in 2023", Variable.PRECIPITATION),
+        ("temperatures in Pune in May 2023", Variable.TEMPERATURE_MEAN),
+        ("hottest day in Nagpur in May 2024", Variable.TEMPERATURE_MAX),
+        ("coldest day in Shimla in January 2023", Variable.TEMPERATURE_MIN),
+    ],
+)
+def test_ordinary_inflections_name_the_variable(phrase: str, variable: Variable) -> None:
+    """Found by hand-testing the web app: "rains" and "temperatures" were
+    refused as "not something this tool measures", because ``\\b`` matching
+    of "rain" does not reach "rains"."""
+    result = parse_question(phrase)
+    assert result.ok, result.errors
+    assert result.query.variable is variable
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "what was average railfall in assam",  # the question that found this
+        "what is the weather in Pune in 2023",
+        "rainy days in Pune in 2023",  # a count of days: not an operation we have
+        "rainbow in Pune in 2023",
+    ],
+)
+def test_naming_no_variable_is_not_called_out_of_scope(phrase: str) -> None:
+    """A typo or a bare "weather" names no variable at all; telling the user
+    "we do not measure that" would be wrong. Out of scope is kept for a named
+    variable we know we do not carry."""
+    result = parse_question(phrase)
+    assert not result.ok
+    assert result.codes == (CODE_VARIABLE_NOT_FOUND,)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("average railfall in assam", ("railfall", "rainfall")),
+        ("rainfal in pune", ("rainfal", "rainfall")),
+        ("temprature in pune", ("temprature", "temperature")),
+        ("precipitaion in pune", ("precipitaion", "precipitation")),
+        ("train delays in pune", None),
+        ("rainbow in pune", None),
+        ("what is the weather in pune", None),
+    ],
+)
+def test_near_miss_variable_word(question: str, expected: tuple[str, str] | None) -> None:
+    assert near_miss_variable_word(question) == expected
+
+
+def test_a_misspelt_variable_is_never_answered_as_the_corrected_one() -> None:
+    result = parse_question("total railfall in Pune in 2023")
+    assert not result.ok
+    assert "'railfall' looks like 'rainfall'" in result.errors[0]
 
 
 def test_keyword_matching_is_word_bounded_not_substring() -> None:

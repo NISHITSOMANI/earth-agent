@@ -20,6 +20,7 @@ const OTHER_CODES = [
   "after_record_end",
   "run_policy_unsupported",
   "state_incomplete",
+  "variable_not_found",
   "region_not_found",
   "date_not_found",
   "clarification_invalid_choice",

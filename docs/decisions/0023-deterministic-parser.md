@@ -163,3 +163,21 @@ than patched around.
   `date_not_found` instead of a clean `variable_out_of_scope`, which is a
   worse error message, not a wrong answer - worth revisiting once real usage
   data exists on what gets asked.
+
+## Amendment (2026-12-18): naming no variable is not "out of scope"
+
+The first hand test of the web app asked "what was average railfall in assam" and was told "That isn't
+something this tool measures". The parser returned `variable_out_of_scope` for *any* question with no
+recognised variable word, so a typo, a bare "weather" and "monsoon rains" (word-bounded matching of
+"rain" does not reach "rains") all got the reply meant for "air quality". Plain inflections were
+refused the same way: "temperatures", "hottest", "coldest".
+
+- The vocabularies now list ordinary inflections (`rains`, `rainfalls`, `temperatures`, `hotter`,
+  `hottest`, `colder`, `coldest`, `warmest`, `coolest`). Listed, not stemmed: a stemmer would read
+  "rainbow" as rain. `rainy` is left out on purpose: "rainy days" asks for a count of days, an operation
+  this product does not have, and answering it with a rainfall total would answer a different question.
+- A question naming no variable now fails with a new code, `variable_not_found`. `variable_out_of_scope`
+  is kept for a variable the lexicon knows the product does not carry.
+- For a near-misspelling of "rainfall", "precipitation" or "temperature" (difflib ratio >= 0.8, words of
+  five letters or more) the refusal says "did you mean 'rainfall'?". It is still a refusal: the question
+  is never answered as if the corrected word had been written, the same rule as near-miss place names.

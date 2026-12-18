@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+import difflib
 import re
 from dataclasses import dataclass
 
@@ -64,13 +65,22 @@ __all__ = [
     "CODE_QUERY_INVALID",
     "CODE_REGION_NOT_FOUND",
     "CODE_RUN_POLICY_UNSUPPORTED",
+    "CODE_VARIABLE_NOT_FOUND",
     "CODE_VARIABLE_OUT_OF_SCOPE",
     "OUT_OF_SCOPE_VARIABLES",
     "ParseResult",
+    "near_miss_variable_word",
     "parse_question",
 ]
 
 CODE_VARIABLE_OUT_OF_SCOPE = "variable_out_of_scope"
+#: The question names no variable at all - neither one this product carries
+#: nor one :data:`OUT_OF_SCOPE_VARIABLES` knows it does not. Kept apart from
+#: :data:`CODE_VARIABLE_OUT_OF_SCOPE` because the two need different replies:
+#: "we do not measure air quality" is wrong for a typo ("railfall") or a bare
+#: "weather", where the honest reply is "we could not find rainfall or
+#: temperature in your question".
+CODE_VARIABLE_NOT_FOUND = "variable_not_found"
 CODE_REGION_NOT_FOUND = "region_not_found"
 CODE_DATE_NOT_FOUND = "date_not_found"
 CODE_QUERY_INVALID = "query_invalid"
@@ -124,9 +134,16 @@ OUT_OF_SCOPE_VARIABLES: frozenset[str] = frozenset(
 
 # --- vocabulary ----------------------------------------------------------------
 
+#: Inflections are listed, not stemmed: ``\b`` word matching means "rain" does
+#: not match "rains", and a stemmer would also turn "rainbow" into rain.
+#: "rainy" is deliberately absent: "rainy days" asks for a count of days, an
+#: operation this product does not have, and answering it with a rainfall
+#: total would answer a different question.
 _PRECIP_WORDS = (
     "rain",
+    "rains",
     "rainfall",
+    "rainfalls",
     "precipitation",
     "precip",
     "wetter",
@@ -134,7 +151,28 @@ _PRECIP_WORDS = (
     "wettest",
     "driest",
 )
-_TEMP_WORDS = ("temperature", "heat", "hot", "cold", "warm", "cool", "cooler", "warmer")
+_TEMP_WORDS = (
+    "temperature",
+    "temperatures",
+    "heat",
+    "hot",
+    "hotter",
+    "hottest",
+    "cold",
+    "colder",
+    "coldest",
+    "warm",
+    "warmer",
+    "warmest",
+    "cool",
+    "cooler",
+    "coolest",
+)
+#: Words a misspelling is compared against (:func:`near_miss_variable_word`).
+#: Only the long, unambiguous names: a short word like "rain" sits one letter
+#: from "train" and "Rajn", so a near miss of it means nothing.
+_NEAR_MISS_TARGETS = ("rainfall", "precipitation", "temperature")
+_NEAR_MISS_CUTOFF = 0.8
 _MAX_WORDS = ("hottest", "warmest", "maximum", "how hot")
 _MIN_WORDS = ("coldest", "coolest", "minimum", "how cold")
 _MEAN_WORDS = ("average", "mean")
@@ -286,6 +324,23 @@ def _detect_variable(lower: str) -> tuple[Variable, str] | None:
         return Variable.TEMPERATURE_MEAN, ""
     if _contains_any(lower, _PRECIP_WORDS):
         return Variable.PRECIPITATION, ""
+    return None
+
+
+def near_miss_variable_word(lower: str) -> tuple[str, str] | None:
+    """``(written, meant)`` when a word looks like a misspelt variable name.
+
+    "railfall" -> ("railfall", "rainfall"). Used only to word a refusal's
+    "did you mean"; the question is never answered as if the user had written
+    the corrected word, for the same reason a near-miss place name is not
+    (ADR 0023): a guess would answer a question nobody asked.
+    """
+    for word in _WORD_RE.findall(lower):
+        if len(word) < 5:
+            continue
+        close = difflib.get_close_matches(word, _NEAR_MISS_TARGETS, n=1, cutoff=_NEAR_MISS_CUTOFF)
+        if close:
+            return word, close[0]
     return None
 
 
@@ -519,10 +574,17 @@ def parse_question(question: str, today: dt.date | None = None) -> ParseResult:
     variable_match = _detect_variable(lower)
     if variable_match is None:
         phrase = _out_of_scope_phrase(lower)
-        reason = f"names {phrase!r}" if phrase else "names no rainfall or temperature variable"
+        if phrase:
+            return _fail(
+                CODE_VARIABLE_OUT_OF_SCOPE,
+                f"the question names {phrase!r}; this product covers precipitation and "
+                "temperature only",
+            )
+        near = near_miss_variable_word(lower)
+        found = f" ({near[0]!r} looks like {near[1]!r})" if near else ""
         return _fail(
-            CODE_VARIABLE_OUT_OF_SCOPE,
-            f"the question {reason}; this product covers precipitation and temperature only",
+            CODE_VARIABLE_NOT_FOUND,
+            f"the question does not name rainfall or temperature{found}",
         )
     variable, _ = variable_match
 
