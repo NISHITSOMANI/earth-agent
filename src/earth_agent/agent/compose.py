@@ -148,6 +148,20 @@ class Answer:
     chart_data: tuple[ChartPoint, ...] = ()
     #: Baseline year -> that window's own series. Empty outside an anomaly.
     baseline_chart_data: dict[int, tuple[ChartPoint, ...]] = field(default_factory=dict)
+    #: Baseline year -> that window's aggregate (the same quantity as
+    #: ``anomaly.value``), display-rounded the way the anomaly sentence rounds
+    #: its own figures. Added for P4-08's anomaly chart: the engine computed
+    #: these (``AnomalyResult.windows``) but nothing exposed them, and a client
+    #: summing ``baseline_chart_data`` itself would be computing a number
+    #: outside the engine (ADR 0010). Empty outside an anomaly.
+    baseline_values: dict[int, float | None] = field(default_factory=dict)
+    #: What ``chart_data`` and ``baseline_values`` *are*: the variable, the
+    #: units its values are in, and the period it covers. Found by looking at
+    #: P4-08's first rendered charts: a client guessing these from the
+    #: provenance card labelled an anomaly's millimetres "percent" (the card's
+    #: ``display_units`` is the *headline's* unit) and titled a temperature
+    #: chart with the product's internal name ("T2MMIN").
+    chart_meta: dict[str, str] = field(default_factory=dict)
     map_data: dict[str, Any] = field(default_factory=dict)
     provenance: ProvenanceCard | None = None
     #: Set only when ``provenance`` is ``None`` despite ``ok=True`` - see the
@@ -459,6 +473,20 @@ def compose(decision: Decision) -> Answer:
         if result.anomaly is not None
         else {}
     )
+    baseline_values = (
+        {
+            window.year: display_round(window.value, result.anomaly.units)
+            for window in result.anomaly.windows
+        }
+        if result.anomaly is not None
+        else {}
+    )
+    chart_meta = {
+        "variable": result.spec.variable.value,
+        "variable_label": _variable_label(result.spec.variable),
+        "units": result.anomaly.units if result.anomaly is not None else result.units,
+        "period_label": result.spec.period.label,
+    }
     map_data = {
         "region_type": result.region.type.value,
         "label": result.region.label,
@@ -475,6 +503,8 @@ def compose(decision: Decision) -> Answer:
         limitation_texts=_limitation_texts(result, report.limitation_codes),
         chart_data=chart_data,
         baseline_chart_data=baseline_chart_data,
+        baseline_values=baseline_values,
+        chart_meta=chart_meta,
         map_data=map_data,
         provenance=provenance,
         provenance_note=provenance_note,

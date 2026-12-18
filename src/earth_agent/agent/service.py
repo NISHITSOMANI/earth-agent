@@ -121,6 +121,8 @@ def _answer_from_state(state: dict[str, Any]) -> dict[str, Any]:
         "limitation_texts": list(state.get("answer_limitation_texts", [])),
         "chart_data": list(state.get("answer_chart_data", [])),
         "baseline_chart_data": dict(state.get("answer_baseline_chart_data", {})),
+        "baseline_values": dict(state.get("answer_baseline_values", {})),
+        "chart_meta": dict(state.get("answer_chart_meta", {})),
         "map_data": dict(state.get("answer_map_data", {})),
         "provenance": state.get("answer_provenance"),
         "provenance_note": state.get("answer_provenance_note"),

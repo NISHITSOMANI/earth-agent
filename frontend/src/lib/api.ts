@@ -63,6 +63,10 @@ export interface Answer {
   limitation_texts: string[];
   chart_data: ChartPoint[];
   baseline_chart_data: Record<string, ChartPoint[]>;
+  /** Each baseline year's aggregate, as the engine computed it (P4-08). */
+  baseline_values: Record<string, number | null>;
+  /** What the chart data is: variable, its units, and the period (P4-08). */
+  chart_meta: { variable?: string; variable_label?: string; units?: string; period_label?: string };
   map_data: MapData;
   provenance: Provenance | null;
   provenance_note: string | null;

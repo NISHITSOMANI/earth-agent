@@ -16,6 +16,7 @@ from earth_agent.engine.analysis import AnalysisResult, Coverage
 from earth_agent.engine.anomaly import AnomalyResult, BaselineWindow
 from earth_agent.engine.regions import ResolvedRegion
 from earth_agent.engine.spec import BaselineKind, BaselineSpec, Operation, Period, RegionType
+from earth_agent.engine.units import display_round
 from earth_agent.golden import DEFAULT_GOLD_PATH, load_committed
 
 TODAY = dt.date(2026, 12, 17)
@@ -544,3 +545,43 @@ class TestStoreErrorIsNotACrash:
         assert answer.reason_code == "store_broken"
         assert "district weights cache missing" in answer.message
         assert answer.prose == ""
+
+
+class TestBaselineValuesForTheAnomalyChart:
+    """P4-08: the anomaly chart plots each baseline year's aggregate. Those are
+    the engine's own window values, display-rounded - never re-derived from the
+    daily series by the client."""
+
+    def test_each_baseline_window_value_is_passed_through_rounded(self, monkeypatch) -> None:
+        fake_result = _fake_temperature_anomaly_result()
+        monkeypatch.setattr("earth_agent.agent.compose.analyse", lambda spec: fake_result)
+        answer = compose(Decision(Outcome.ALLOW, spec=fake_result.spec))
+        assert answer.ok
+        expected = {
+            w.year: display_round(w.value, fake_result.anomaly.units)
+            for w in fake_result.anomaly.windows
+        }
+        assert answer.baseline_values == expected
+        assert set(answer.baseline_values) == set(answer.baseline_chart_data)
+
+    def test_a_non_anomaly_answer_has_no_baseline_values(self, monkeypatch) -> None:
+        fake_result = _fake_scalar_result()
+        monkeypatch.setattr("earth_agent.agent.compose.analyse", lambda spec: fake_result)
+        answer = compose(Decision(Outcome.ALLOW, spec=fake_result.spec))
+        assert answer.baseline_values == {}
+
+
+class TestChartMetaSaysWhatTheChartDataIs:
+    """Found by rendering P4-08's charts: guessing units from the provenance card
+    labelled an anomaly's millimetres "percent"."""
+
+    def test_an_anomaly_chart_is_in_the_anomaly_units_not_the_headline_units(
+        self, monkeypatch
+    ) -> None:
+        fake_result = _fake_temperature_anomaly_result()
+        monkeypatch.setattr("earth_agent.agent.compose.analyse", lambda spec: fake_result)
+        answer = compose(Decision(Outcome.ALLOW, spec=fake_result.spec))
+        assert answer.chart_meta["units"] == fake_result.anomaly.units
+        assert answer.chart_meta["variable"] == fake_result.spec.variable.value
+        assert answer.chart_meta["variable_label"]  # human words, never a product code
+        assert answer.chart_meta["period_label"] == fake_result.spec.period.label

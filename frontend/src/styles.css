@@ -371,3 +371,75 @@ code, pre {
 .examples .btn-link {
   text-align: left;
 }
+
+/* --- Charts (P4-08) -------------------------------------------------------
+ * One hue for the data (validated: passes the palette checks on white), a
+ * neutral gray for context (baseline years), recessive axes, a dashed
+ * reference line in the secondary text colour. */
+
+.viz {
+  margin: var(--space-4) 0;
+  --viz-series: #257de0;
+  --viz-context: #8a96a3; /* 3:1+ on white; CVD-distinct from the series blue (validator ΔE 14.4) */
+  --viz-grid: #e6eaee;
+}
+.viz-title {
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+.viz-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  touch-action: pan-y;
+}
+.viz-svg:focus-visible {
+  outline: 3px solid var(--accent);
+}
+.viz-grid { stroke: var(--viz-grid); stroke-width: 1; }
+.viz-baseline { stroke: #8796a5; stroke-width: 1; }
+.viz-axis { fill: var(--ink-muted); font-size: 12px; }
+.viz-axis-strong { fill: var(--ink); font-weight: 600; }
+.viz-bar { fill: var(--viz-series); }
+.viz-bar-context { fill: var(--viz-context); }
+.viz-bar-active { fill: var(--accent-strong); }
+.viz-line { fill: none; stroke: var(--viz-series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.viz-dot { fill: var(--viz-series); stroke: #fff; stroke-width: 2; }
+.viz-crosshair { stroke: #8796a5; stroke-width: 1; }
+.viz-reference { stroke: var(--ink-muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.viz-tooltip { fill: #fff; stroke: var(--line); }
+.viz-tooltip-value { font-size: 13px; font-weight: 700; fill: var(--ink); }
+.viz-tooltip-label { font-size: 11px; fill: var(--ink-muted); }
+.viz-hint { font-size: 0.8rem; margin-top: var(--space-1); }
+
+.data-table-wrap {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+details > summary {
+  cursor: pointer;
+  color: var(--accent);
+  margin: var(--space-2) 0;
+}
+
+@media (forced-colors: active) {
+  .viz-bar, .viz-bar-context { fill: CanvasText; }
+  .viz-line { stroke: CanvasText; }
+}
+.viz-legend {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-2) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+.viz-legend li { display: flex; align-items: center; gap: var(--space-2); }
+.viz-key { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+.viz-key-series { background: var(--viz-series); }
+.viz-key-context { background: var(--viz-context); }
+.viz-key-reference { width: 18px; height: 0; border-top: 2px dashed var(--ink-muted); border-radius: 0; }

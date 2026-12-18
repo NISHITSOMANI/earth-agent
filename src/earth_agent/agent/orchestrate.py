@@ -145,6 +145,8 @@ class GraphState(TypedDict, total=False):
     #: object keys are strings); the provenance card as a plain dict.
     answer_chart_data: list[dict[str, Any]]
     answer_baseline_chart_data: dict[str, list[dict[str, Any]]]
+    answer_baseline_values: dict[str, float | None]
+    answer_chart_meta: dict[str, str]
     answer_map_data: dict[str, Any]
     answer_provenance: dict[str, Any] | None
     answer_provenance_note: str | None
@@ -282,6 +284,10 @@ def compose_node(state: GraphState) -> dict[str, Any]:
             str(year): _points_to_json(points)
             for year, points in sorted(answer.baseline_chart_data.items())
         },
+        "answer_baseline_values": {
+            str(year): value for year, value in sorted(answer.baseline_values.items())
+        },
+        "answer_chart_meta": dict(answer.chart_meta),
         "answer_map_data": dict(answer.map_data),
         "answer_provenance": (
             provenance_to_json(answer.provenance) if answer.provenance is not None else None

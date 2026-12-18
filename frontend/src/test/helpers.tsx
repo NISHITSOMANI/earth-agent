@@ -79,6 +79,8 @@ export const ANSWER: Answer = {
     { date: "2023-06-03", value: null },
   ],
   baseline_chart_data: {},
+  baseline_values: {},
+  chart_meta: { variable: "precipitation", variable_label: "rainfall", units: "mm", period_label: "2023-06-01 to 2023-09-30" },
   map_data: { region_type: "district", label: "Surat, Gujarat", state: "Gujarat", district_ids: ["d-surat"] },
   provenance: {
     short_name: "GPM_3IMERGDL",
