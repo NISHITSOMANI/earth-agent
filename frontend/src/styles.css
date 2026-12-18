@@ -447,3 +447,25 @@ details > summary {
 .viz-key-series { background: var(--viz-series); }
 .viz-key-context { background: var(--viz-context); }
 .viz-key-reference { width: 18px; height: 0; border-top: 2px dashed var(--ink-muted); border-radius: 0; }
+
+/* --- Provenance panel (P4-09) --------------------------------------------- */
+.provenance {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-4);
+  margin-top: var(--space-4);
+}
+.provenance-table th { width: 32%; }
+.citation-apa {
+  font-family: Georgia, "Times New Roman", serif;
+  background: var(--canvas);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+}
+.bibtex {
+  background: var(--canvas);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+  white-space: pre;
+}
+a.btn { text-decoration: none; }

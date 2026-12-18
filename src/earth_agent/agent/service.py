@@ -43,9 +43,11 @@ from typing import Any
 __all__ = [
     "STEPS",
     "AgentRunner",
+    "ReproductionMismatch",
     "StepInfo",
     "TurnResult",
     "TurnStatus",
+    "export_reproduction",
     "open_checkpointer",
     "store_present",
 ]
@@ -279,3 +281,56 @@ def store_present() -> bool:
 
     store = get_settings().derived_dir / "store"
     return all((store / product / "days.parquet").is_file() for product in _SERVED_PRODUCTS)
+
+
+class ReproductionMismatch(Exception):
+    """Today's store no longer yields the daily values a stored answer showed."""
+
+
+def _points(series: Any) -> list[dict[str, Any]]:
+    return [{"date": day.isoformat(), "value": value} for day, value in series]
+
+
+def export_reproduction(spec: dict[str, Any], answer: dict[str, Any], fmt: str) -> str:
+    """The P2-09 notebook (``ipynb``) or script (``py``) that reproduces a stored answer.
+
+    The exporter needs the engine's own result object, which a stored answer
+    does not keep (ADR 0033 stores what was *said*). So the spec is re-run -
+    through the same :func:`~earth_agent.engine.analysis.analyse` the answer
+    came from - and the export is produced **only if** every daily value the
+    fresh run read equals, exactly, what the stored answer showed (its
+    ``chart_data``, and each baseline window's series for an anomaly). The
+    daily inputs determine the result, so equal inputs mean the notebook
+    reproduces the very number the user was given.
+
+    If the store has changed since - a rebuild, Final data replacing Late, a
+    backfill reaching a baseline year - this raises :class:`ReproductionMismatch`
+    rather than handing over a notebook for a *different* computation under
+    the stored answer's name. That is the same honesty rule the notebook
+    itself follows on rerun (ADR 0021), applied one step earlier.
+    """
+    if fmt not in ("ipynb", "py"):
+        raise ValueError(f"unknown export format {fmt!r}")
+    from earth_agent.engine.analysis import analyse
+    from earth_agent.engine.notebook import export_notebook, export_script
+    from earth_agent.engine.spec import QuerySpec
+
+    try:
+        result = analyse(QuerySpec.model_validate(spec))
+    except Exception as error:  # an EngineError, a StoreError, a spec this build rejects
+        raise ReproductionMismatch(
+            f"the computation could not be re-run against the current data store ({error})"
+        ) from error
+    if _points(result.series) != answer.get("chart_data"):
+        raise ReproductionMismatch(
+            "the data store has changed since this answer was given, so a notebook built today "
+            "would reproduce a different computation"
+        )
+    if result.anomaly is not None:
+        fresh = {str(w.year): _points(w.series) for w in result.anomaly.windows}
+        if fresh != answer.get("baseline_chart_data"):
+            raise ReproductionMismatch(
+                "the baseline years' data has changed since this answer was given, so a notebook "
+                "built today would reproduce a different computation"
+            )
+    return export_notebook(result) if fmt == "ipynb" else export_script(result)

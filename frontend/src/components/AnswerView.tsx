@@ -1,5 +1,6 @@
-import type { Answer } from "../lib/api";
+import { api, type Answer } from "../lib/api";
 import { AnomalyChart, SeriesChart, unitLabel } from "./Charts";
+import { ProvenancePanel } from "./ProvenancePanel";
 import { ResultTable } from "./ResultTable";
 import { Badge } from "./ui";
 
@@ -51,7 +52,22 @@ function DailyTable({ answer, units }: { answer: Answer; units: string }) {
  * passed the number guard on the server (ADR 0026), and rewording it here
  * would put text in front of the user that the guard never checked.
  */
-export function AnswerView({ answer }: { answer: Answer; answerId: string | null }) {
+export function AnswerView({
+  answer,
+  answerId,
+  notebookUrls,
+}: {
+  answer: Answer;
+  answerId: string | null;
+  /** Override where the notebook downloads come from (a shared answer, P4-11). */
+  notebookUrls?: { ipynb: string; py: string } | null;
+}) {
+  const downloads =
+    notebookUrls !== undefined
+      ? notebookUrls
+      : answerId
+        ? { ipynb: api.notebookUrl(answerId, "ipynb"), py: api.notebookUrl(answerId, "py") }
+        : null;
   const provenance = answer.provenance;
   // What the chart data is comes from the composer (chart_meta), never from
   // the provenance card, whose units are the headline's (percent, for an anomaly).
@@ -112,7 +128,11 @@ export function AnswerView({ answer }: { answer: Answer; answerId: string | null
           </ul>
         </section>
       ) : null}
-      {answer.provenance_note ? <p className="muted">{answer.provenance_note}</p> : null}
+      {provenance ? (
+        <ProvenancePanel provenance={provenance} notebookUrls={downloads} />
+      ) : (
+        <p className="muted">{answer.provenance_note}</p>
+      )}
     </div>
   );
 }

@@ -13,9 +13,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy import select
 
+from earth_agent.agent.service import ReproductionMismatch, export_reproduction
 from earth_agent.api.auth import CurrentUser, User
 from earth_agent.api.db import Database, answers
 from earth_agent.api.errors import ApiError
@@ -58,3 +59,34 @@ def list_answers(
 @router.get("/answers/{answer_id}")
 def get_answer(request: Request, answer_id: str, user: CurrentUser) -> dict[str, Any]:
     return stored_answer_json(owned_answer_row(request, answer_id, user))
+
+
+_MEDIA = {"ipynb": "application/x-ipynb+json", "py": "text/x-python; charset=utf-8"}
+
+
+def notebook_response(row: Any, fmt: str, stem: str) -> Response:
+    """The reproduction notebook/script for a stored answer row (P4-09), or an error."""
+    if fmt not in _MEDIA:
+        raise ApiError(404, "not_found", "notebooks are available as .ipynb or .py")
+    result = row.result or {}
+    if row.status != "answered" or not result.get("answer") or not result.get("spec"):
+        raise ApiError(404, "no_notebook", "only an answered question has a number to reproduce")
+    try:
+        text = export_reproduction(result["spec"], result["answer"], fmt)
+    except ReproductionMismatch as mismatch:
+        raise ApiError(
+            409,
+            "notebook_stale",
+            f"{mismatch}. The answer shown is still the record of what was said.",
+        ) from None
+    return Response(
+        text,
+        media_type=_MEDIA[fmt],
+        headers={"Content-Disposition": f'attachment; filename="{stem}.{fmt}"'},
+    )
+
+
+@router.get("/answers/{answer_id}/notebook.{fmt}")
+def answer_notebook(request: Request, answer_id: str, fmt: str, user: CurrentUser) -> Response:
+    row = owned_answer_row(request, answer_id, user)
+    return notebook_response(row, fmt, f"earth-agent-{row.id}")
