@@ -552,7 +552,7 @@ class TestCheckpointerUrls:
         with open_checkpointer("postgres://u:p@host/db?sslmode=require") as saver:
             assert isinstance(saver, FakeSaver)
         assert seen["conninfo"] == "postgresql://u:p@host/db?sslmode=require"
-        assert seen["kwargs"]["kwargs"]["prepare_threshold"] == 0
+        assert seen["kwargs"]["kwargs"]["prepare_threshold"] is None
         assert seen["kwargs"]["kwargs"]["autocommit"] is True
         assert seen["kwargs"]["check"] is FakePool.check_connection
         assert seen["setup"] == 1

@@ -253,9 +253,11 @@ def open_checkpointer(url: str) -> Iterator[Any]:
       shared by every instance of a serverless deployment, so a clarification
       paused on one instance can be resumed on another (the gap ADR 0033 left
       open). A small pool that checks each connection before use, because a
-      scaled-to-zero Neon database drops idle connections; ``prepare_threshold
-      =0`` because Neon's pooled endpoint (PgBouncer) cannot hold prepared
-      statements across transactions.
+      scaled-to-zero Neon database drops idle connections; ``prepare_threshold=None``
+      (never prepare) because a pooled endpoint (PgBouncer) may hand each
+      transaction a different server connection. Note ``0`` would mean the
+      opposite - prepare every statement - a mistake caught before this
+      first ran against a real Postgres.
 
     Anything else is refused rather than guessed at.
     """
@@ -281,7 +283,7 @@ def open_checkpointer(url: str) -> Iterator[Any]:
             max_size=2,
             open=True,
             check=ConnectionPool.check_connection,
-            kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+            kwargs={"autocommit": True, "prepare_threshold": None, "row_factory": dict_row},
         )
         try:
             saver = PostgresSaver(pool)

@@ -205,7 +205,16 @@ def _make_engine(url: str) -> Engine:
         return create_engine(url, connect_args={"check_same_thread": False})
     # Serverless: few connections, and check each before use - a scaled-to-zero
     # Neon endpoint drops idle connections.
-    return create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=2)
+    # prepare_threshold=None: never use server-side prepared statements, which
+    # a pooled endpoint (Neon's "-pooler" host, PgBouncer) cannot guarantee
+    # survive between transactions.
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        pool_size=2,
+        max_overflow=2,
+        connect_args={"prepare_threshold": None},
+    )
 
 
 class Database:
