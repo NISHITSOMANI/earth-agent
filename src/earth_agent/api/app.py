@@ -40,6 +40,7 @@ from earth_agent.api.auth import CurrentUser, User
 from earth_agent.api.db import Database
 from earth_agent.api.errors import ApiError, install_error_handling
 from earth_agent.api.jobs import Job, JobConflict, JobService, RunnerLike
+from earth_agent.api.limits import check_capacity, check_quota, check_submit_rate
 from earth_agent.api.security import install_request_guards
 from earth_agent.api.settings import ApiSettings
 from earth_agent.api.storage import SqlJobStore, answer_id_for, record_answer
@@ -160,6 +161,12 @@ def submit_job(request: Request, body: AskRequest, user: CurrentUser) -> JSONRes
         raise ApiError(
             422, "question_invalid_characters", "the question contains control characters"
         )
+    db = request.app.state.db
+    # Cheapest and most global first: a service at capacity says so before
+    # anyone is told they have personally hit a limit.
+    check_capacity(db, settings)
+    check_submit_rate(db, settings, user.id)
+    check_quota(db, settings, user.id)
     job = _jobs(request).submit(question, owner_id=user.id)
     return _accepted(request, job)
 
@@ -174,6 +181,8 @@ def clarify_job(
     request: Request, job_id: str, body: ClarifyRequest, user: CurrentUser
 ) -> JSONResponse:
     _job_or_404(request, job_id, user)
+    # Resuming can produce an answer, so it is subject to the quota too.
+    check_quota(request.app.state.db, request.app.state.settings, user.id)
     try:
         job = _jobs(request).clarify(job_id, body.choice)
     except KeyError:

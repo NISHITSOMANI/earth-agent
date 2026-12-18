@@ -34,8 +34,11 @@ class _Runner:
 
 
 def _app(environment: str = "test"):
+    extra = {"secret_key": "a fixed test secret"} if environment == "staging" else {}
     return create_app(
-        ApiSettings(job_execution="inline", environment=environment, database_url="sqlite://"),
+        ApiSettings(
+            job_execution="inline", environment=environment, database_url="sqlite://", **extra
+        ),
         runner_factory=_Runner,
     )
 

@@ -13,9 +13,10 @@ Every field is overridable by an environment variable prefixed
 
 from __future__ import annotations
 
+import secrets
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from earth_agent.paths import REPO_ROOT
@@ -61,6 +62,42 @@ class ApiSettings(BaseSettings):
     database_url: str = Field(
         default_factory=lambda: f"sqlite:///{(REPO_ROOT / '.cache' / 'api.sqlite3').as_posix()}"
     )
+
+    #: Keys the HMACs that turn client addresses and emails into rate-limit
+    #: keys. Must be set (and shared by every instance) on staging and
+    #: production; locally a random per-process key is generated.
+    secret_key: SecretStr = Field(default_factory=lambda: SecretStr(secrets.token_urlsafe(32)))
+    #: Read the client address from X-Real-IP / X-Forwarded-For. Only behind a
+    #: proxy that sets them (Vercel); anywhere else a client could forge them.
+    trust_proxy_headers: bool = False
+
+    # --- Quotas, rate limits and the global ceiling (P4-03, ADR 0034) --------------------
+    #: U5. Mirrors earth_agent.config.Settings.free_tier_answers_per_month; the
+    #: API keeps its own copy so it never imports the data layer's settings.
+    free_answers_per_month: int = Field(default=20, ge=1)
+    submits_per_minute: int = Field(default=6, ge=1)
+    submits_per_day: int = Field(default=100, ge=1)
+    login_failures_per_email: int = Field(default=10, ge=1)
+    login_failures_per_client: int = Field(default=30, ge=1)
+    signups_per_client_per_hour: int = Field(default=5, ge=1)
+    #: The free-tier ceiling, for everyone at once. Sized against Vercel
+    #: Hobby's 4 CPU-hours/month of Active CPU at a deliberately pessimistic
+    #: ~1 CPU-second per job including cold starts - see ADR 0034.
+    global_jobs_per_day: int = Field(default=400, ge=1)
+    global_jobs_per_month: int = Field(default=6000, ge=1)
+    max_accounts: int = Field(default=500, ge=1)
+
+    @model_validator(mode="after")
+    def _deployed_secrets_are_explicit(self) -> ApiSettings:
+        if (
+            self.environment in ("staging", "production")
+            and "secret_key" not in self.model_fields_set
+        ):
+            raise ValueError(
+                "EARTH_AGENT_API_SECRET_KEY must be set on staging/production: a per-instance "
+                "random key would give every serverless instance its own rate-limit counts"
+            )
+        return self
 
     @property
     def cookie_secure(self) -> bool:

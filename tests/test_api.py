@@ -61,6 +61,10 @@ class ScriptedRunner:
         return self.result
 
 
+#: For tests about the job model itself, not P4-03's limits (tests/test_limits.py).
+_NO_LIMITS = {"submits_per_minute": 10_000, "free_answers_per_month": 10_000}
+
+
 def _client(mode: str = "inline", runner=None, *, signed_in: bool = True, **settings) -> TestClient:
     """A client on a fresh in-memory database, signed in as a new user by default -
     every job belongs to an account since P4-02."""
@@ -252,7 +256,7 @@ class TestJobModel:
         assert job["today"] == today.isoformat()
 
     def test_job_ids_are_unguessable_and_unique(self) -> None:
-        with _client("inline", ScriptedRunner()) as client:
+        with _client("inline", ScriptedRunner(), **_NO_LIMITS) as client:
             ids = {
                 client.post("/api/jobs", json={"question": SURAT}).json()["id"] for _ in range(50)
             }
@@ -290,7 +294,7 @@ class TestJobModel:
 
     def test_concurrent_jobs_in_thread_mode_do_not_interfere(self) -> None:
         runner = ScriptedRunner()
-        with _client("thread", runner, job_workers=4) as client:
+        with _client("thread", runner, job_workers=4, **_NO_LIMITS) as client:
             submitted = [
                 client.post("/api/jobs", json={"question": f"{SURAT} #{i}"}).json()
                 for i in range(12)

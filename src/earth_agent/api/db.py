@@ -51,6 +51,7 @@ __all__ = [
     "jobs",
     "metadata",
     "normalise_url",
+    "rate_events",
     "sessions",
     "users",
 ]
@@ -161,6 +162,18 @@ audit_log = Table(
     Column("subject_id", String(48), nullable=True),
     Column("detail", JSON, nullable=False),
     Index("ix_audit_event_at", "event", "at"),
+)
+
+
+rate_events = Table(
+    "rate_events",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    #: e.g. ``submit:<user id>``, ``login_fail:client:<hmac>`` - never a raw
+    #: address or email (see earth_agent.api.limits).
+    Column("key", String(96), nullable=False),
+    Column("at", UTCDateTime(), nullable=False),
+    Index("ix_rate_events_key_at", "key", "at"),
 )
 
 

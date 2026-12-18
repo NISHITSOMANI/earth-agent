@@ -30,6 +30,7 @@ from sqlalchemy.exc import IntegrityError
 
 from earth_agent.api.db import Database, audit, sessions, users
 from earth_agent.api.errors import ApiError
+from earth_agent.api.limits import check_login_allowed, check_signup_allowed, note_event, quota_for
 from earth_agent.api.settings import ApiSettings
 
 __all__ = ["SESSION_COOKIE", "CurrentUser", "User", "current_user", "optional_user", "router"]
@@ -172,6 +173,7 @@ router = APIRouter(prefix="/auth")
 def signup(request: Request, body: Credentials) -> JSONResponse:
     email = normalise_email(body.email)
     check_password_policy(body.password, email)
+    signup_key = check_signup_allowed(_db(request), _settings(request), request)
     user_id = secrets.token_hex(16)
     now = _now()
     try:
@@ -190,6 +192,7 @@ def signup(request: Request, body: Credentials) -> JSONResponse:
         raise ApiError(
             409, "email_taken", "an account with this email already exists; sign in instead"
         ) from None
+    note_event(_db(request), signup_key)
     user = User(id=user_id, email=email, plan="free", created_at=now)
     response = JSONResponse({"user": user.to_json()}, status_code=201)
     _start_session(request, response, user_id)
@@ -199,6 +202,7 @@ def signup(request: Request, body: Credentials) -> JSONResponse:
 @router.post("/login")
 def login(request: Request, body: Credentials) -> JSONResponse:
     email = body.email.strip().lower()
+    failure_keys = check_login_allowed(_db(request), _settings(request), request, email)
     with _db(request).begin() as connection:
         row = connection.execute(select(users).where(users.c.email == email)).first()
     try:
@@ -213,6 +217,7 @@ def login(request: Request, body: Credentials) -> JSONResponse:
                 user_id=row.id if row is not None else None,
                 known_email=row is not None,
             )
+        note_event(_db(request), *failure_keys)
         raise ApiError(401, "invalid_credentials", "that email and password do not match") from None
 
     if _hasher.check_needs_rehash(row.password_hash):
@@ -248,4 +253,6 @@ def logout(request: Request) -> Response:
 
 @router.get("/me")
 def me(request: Request) -> dict[str, Any]:
-    return {"user": current_user(request).to_json()}
+    user = current_user(request)
+    quota = quota_for(_db(request), _settings(request), user.id)
+    return {"user": user.to_json(), "quota": quota.to_json()}
