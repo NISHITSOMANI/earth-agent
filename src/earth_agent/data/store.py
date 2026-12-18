@@ -152,10 +152,24 @@ def _file_metadata(
 
 
 def read_metadata(path: Path) -> dict:
-    """The file-level provenance written into a store Parquet file."""
-    import pyarrow.parquet as pq
+    """The file-level provenance written into a store Parquet file.
 
-    metadata = pq.read_schema(path).metadata or {}
+    Read with DuckDB's ``parquet_kv_metadata``, not pyarrow (P4-13): the
+    serving path must fit Vercel's 500 MB function bundle, and pyarrow alone
+    is 171 MB unzipped on Linux - the difference between fitting and not
+    (ADR 0036). Checked against pyarrow on every file of the real store
+    before switching: identical in all 160. pyarrow stays on the *write*
+    path (building the store), which is never deployed.
+    """
+    import duckdb
+
+    try:
+        rows = duckdb.execute(
+            "SELECT key, value FROM parquet_kv_metadata(?)", [Path(path).as_posix()]
+        ).fetchall()
+    except duckdb.Error as error:
+        raise StoreError(f"{path} could not be read: {error}") from error
+    metadata = {bytes(key): bytes(value) for key, value in rows}
     raw = metadata.get(b"earth_agent")
     if raw is None:
         raise StoreError(f"{path} carries no earth_agent provenance metadata")
@@ -548,7 +562,7 @@ def _read_district_weights_cached(short_name: str, root: Path) -> dict[str, floa
     never mutate it in place, or every subsequent caller in the process would
     see the mutation.
     """
-    import pyarrow.parquet as pq
+    import duckdb
 
     path = root / short_name / "district_weights.parquet"
     if not path.is_file():
@@ -556,11 +570,13 @@ def _read_district_weights_cached(short_name: str, root: Path) -> dict[str, floa
             f"{path} is missing; export it with tools/build_store.py --product {short_name} "
             "--weights-only"
         )
-    table = pq.read_table(path, columns=["district_id", "total_weight"])
-    return dict(
-        zip(
-            table.column("district_id").to_pylist(),
-            table.column("total_weight").to_pylist(),
-            strict=True,
-        )
-    )
+    # DuckDB, not pyarrow, for the same bundle-size reason as read_metadata
+    # (ADR 0036); identical values for all 736 districts of both products,
+    # checked before switching.
+    try:
+        rows = duckdb.execute(
+            "SELECT district_id, total_weight FROM read_parquet(?)", [path.as_posix()]
+        ).fetchall()
+    except duckdb.Error as error:
+        raise StoreError(f"{path} could not be read: {error}") from error
+    return dict(rows)

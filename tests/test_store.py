@@ -608,3 +608,42 @@ def test_merra2_granule_ids_trace_to_a_stream_not_just_a_collection_version():
     }
     assert tokens
     assert all(token.startswith("MERRA2_") for token in tokens)
+
+
+# --- P4-13: the serving path reads Parquet through DuckDB alone ---------------------
+
+
+def test_read_metadata_turns_an_unreadable_file_into_a_store_error(tmp_path) -> None:
+    """compose() handles StoreError as an honest "store_broken" answer; a raw
+    DuckDB exception would crash it instead (ADR 0025's finding 4)."""
+    from earth_agent.data.store import StoreError, read_metadata
+
+    bad = tmp_path / "not-parquet.parquet"
+    bad.write_bytes(b"definitely not parquet")
+    with pytest.raises(StoreError, match="could not be read"):
+        read_metadata(bad)
+
+
+@pytest.mark.store
+def test_answering_a_question_never_loads_pyarrow() -> None:
+    """ADR 0036: pyarrow is 171 MB unzipped on Linux, and the deployed function
+    only fits Vercel's 500 MB limit without it. Run in a fresh interpreter, since
+    this suite imports pyarrow itself for the write-path tests."""
+    import subprocess
+    import sys
+
+    script = (
+        "import sys, datetime as dt\n"
+        "from earth_agent.agent.refuse import decide\n"
+        "from earth_agent.agent.compose import compose\n"
+        "for q in ['How much rain did Kerala get during the 2022 monsoon?',\n"
+        "          'Was the 2024 monsoon in Latur wetter or drier than the 10-year average?',\n"
+        "          'Minimum temperature in Shimla in January 2023.']:\n"
+        "    assert compose(decide(q, today=dt.date(2026, 12, 18))).ok, q\n"
+        "print(sorted({'pyarrow', 'pandas'} & {m.split('.')[0] for m in sys.modules}))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=120
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "[]", result.stdout
