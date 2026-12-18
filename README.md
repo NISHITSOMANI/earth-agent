@@ -6,9 +6,12 @@ Ask *"How much rain fell in Surat district during the 2024 monsoon, compared to 
 and get back a number, a chart, a map — and the dataset short name, version, DOI, run type and a
 notebook that reproduces the number exactly.
 
-> **Status: pre-alpha, Phase 0 of 8.** Nothing works yet. The repository currently holds the problem
-> brief, the feasibility analysis, the implementation plan and the project scaffold. Follow
-> [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md) for what is being built and in what order.
+> **Status: Phases 0–3 of 8 complete** (foundations, data layer, analysis engine, agent layer — 41 of
+> 70 tasks). The full 1998–2026 rainfall and temperature record is ingested and derived; a question
+> can already be parsed, resolved, computed, verified, cited, composed into prose, number-guarded and
+> orchestrated through LangGraph end to end from the CLI — there is just no API or web app in front of
+> it yet. That's Phase 4, next. Follow [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md) for what is
+> being built and in what order, and `docs/decisions/` for why.
 
 ---
 
@@ -54,7 +57,7 @@ in a citable source from v1.1 ([ADR 0010](docs/decisions/0010-langgraph-orchestr
 |---|---|
 | [`nasa-earth-data-agent-prd.md`](nasa-earth-data-agent-prd.md) | Problem brief and product requirements |
 | [`nasa-earth-data-agent-feasibility-report.md`](nasa-earth-data-agent-feasibility-report.md) | Honest assessment: what is feasible, what is not, and what is still unverified |
-| [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md) | 8 phases, 67 tasks, exit gates, cut list |
+| [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md) | 8 phases, 70 tasks, exit gates, cut list |
 | [`docs/decisions/`](docs/decisions/) | Architecture decision records |
 
 ## Getting started

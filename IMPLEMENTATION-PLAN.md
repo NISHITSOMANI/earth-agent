@@ -220,8 +220,8 @@ Task line format (used by the issue script):
 
 **Purpose:** natural language in, safe structured query out, honest refusals, answers that only contain computed numbers.
 
-- [ ] **P3-01** | agent | Finish the LLM adapter: fake adapter for tests, timeout and retry policy | 0.5d | P0-07 | `planner.py` already exists from P0-07; this adds the test double and failure handling
-- [ ] **P3-02** | agent | Shrink the planner schema to phrases and derive dates/baseline/operation in code | 2d | P3-01, P2-01 | All 18 field errors measured in P0-07 were derivable transformations; deriving them removes that whole class
+- [x] **P3-01** | agent | ~~Finish the LLM adapter: fake adapter for tests, timeout and retry policy~~ **CUT** | 0.5d | P0-07 | Cut per the dashboard note at G3: `planner.py` already existed from P0-07 and the production path (P3-03) never calls it, so there was nothing left to build
+- [x] **P3-02** | agent | ~~Shrink the planner schema to phrases and derive dates/baseline/operation in code~~ **CUT** | 2d | P3-01, P2-01 | Cut per the dashboard note at G3: `agent/schema.py`'s `Query` already derives these fields (P2-01), and the production parser (P3-03, ADR 0023) emits the full schema directly from phrases
 - [x] **P3-03** | agent | Deterministic parser over the FULL ~780-district gazetteer — this is the production planner (ADR 0008) | 3d | P2-01, P2-02 | Emits every field including `baseline`; coverage measured on a held-out set; works with no model running at all — `agent/parser.py`, 100% on a 400-question synthetic held-out set, all 14 gold answerable items round-trip exactly, all 8 refusal items behave as scoped; ADR 0023
 - [x] **P3-04** | agent | Refusal engine v1: out-of-scope variable, sub-grid scale, unsupported region, future date, terrain flag, latency tier | 3d | P1-01 | Each rule has tests and returns a reason plus a suggested alternative
 - [x] **P3-05** | agent | Answer composer: prose from computed results (templates first, LLM paraphrase optional) | 3d | P2-08, P3-04 | Composer output includes chart data, map data and provenance block — `agent/compose.py`, every number traced through one `_record` choke point into `Answer.facts`; all 12 non-stale gold answerable items match `golden_v0.json` exactly, G14 correctly produces a no-number `baseline_incomplete` outcome; ADR 0025
@@ -374,9 +374,9 @@ Planned 129.5 days of 130 available. If you fall behind, **cut in this order** (
 | D-LLM-PROD | Where does the planner run in production? | ~~G3~~ | **Resolved:** deterministic parser. Ollama runs on no free tier, and Ollama Cloud has no structured output. ADR 0008 |
 | D-HOST | Backend host | ~~P4-13~~ | **Resolved:** Vercel Hobby Python runtime (2 GB, 300 s, no sleep) + GitHub Actions cron. ADR 0008 |
 | D-GEO | Boundary source | ~~P0-10~~ | **Resolved:** ramSeraph `LGD_Districts` (CC0), with a surrogate key. [ADR 0006](docs/decisions/0006-boundary-source-and-district-key.md) |
-| D-AUTH | Authentication provider | P4-02 | Open. Free-tier managed auth or self-built; choose against free limits |
-| D-BASE | Climatology baseline period | P1-07 | Open (e.g. 2001–2020). Must sit entirely within the Late record, which is continuous from 1998 |
-| D-ALT | Keep the Earthdata dependency, or move to a credential-free source (CHIRPS/IMD)? | P1-12 | Open. Decides whether ADR 0004's credential plumbing is needed at all |
+| D-AUTH | Authentication provider | P4-02 | **Open.** Free-tier managed auth or self-built; choose against free limits |
+| D-BASE | Climatology baseline period | ~~P1-07~~ | **Resolved:** 2001–2020 fixed reference normal, plus first-class `trailing` and `explicit` windows. [ADR 0013](docs/decisions/0013-climatology-baseline.md), refined by [ADR 0016](docs/decisions/0016-production-query-spec.md) |
+| D-ALT | Keep the Earthdata dependency, or move to a credential-free source (CHIRPS/IMD)? | ~~P1-12~~ | **Resolved: keep Earthdata.** CHIRPS daily is IMERG Late redistributed by CHC's own README (not independent); IMD has no current-year file and reproduces the Leh problem. [ADR 0014](docs/decisions/0014-credential-free-alternative-evaluated-and-rejected.md) |
 
 Record every decision in `docs/decisions/` with date and reason.
 
@@ -409,15 +409,15 @@ Record every decision in `docs/decisions/` with date and reason.
 
 | Phase | Planned days | Actual days | Tasks done / total | Gate status | Notes |
 |---|---|---|---|---|---|
-| P0 | 9.5 | 9.5 | 9 / 11 | ⚠ G0 | Model gate FAILED at 50% (ADR 0007) → deterministic parser. Data volume passed. Open: P0-02 (board needs `project` scope), P0-05 (running) |
-| P1 | 29 | | 0 / 13 | ☐ G1 | +P1-12 (credential-free alternative), +P1-13 (boundary currency) |
-| P2 | 17.5 | | 8 / 8 | ⚠ G2 | Golden tests and verifier passed outright; notebook reproduction waived "in CI" specifically (passes locally, no store in the hosted job). P2-05 threshold ops cut: a district is ~1 MERRA-2 cell |
-| P3 | 20 | | 6 / 9 | ☐ G3 | +P3-09 LangGraph orchestration (ADR 0010). P3-01/02 cut: already built in P0 |
-| P4 | 28 | | 0 / 13 | ☐ G4 | |
+| P0 | 9.5 | 9.5 | 11 / 11 | ⚠ G0 (waived) | Model gate FAILED at 50% (ADR 0007) → deterministic parser adopted instead (ADR 0008); data-volume gate passed |
+| P1 | 29 | | 13 / 13 | ✅ G1 | Full 1998–2026 history backfilled (both products, independently re-verified end to end, 2026-12-17); +P1-12 (credential-free alternative evaluated, Earthdata kept), +P1-13 (boundary currency) |
+| P2 | 17.5 | | 8 / 8 | ✅ G2 (1 waiver) | Golden tests and verifier passed outright; notebook reproduction waived "in CI" specifically (passes locally, no store in the hosted job). P2-05/06 cut: a district is ~1 MERRA-2 cell |
+| P3 | 20 | | 9 / 9 | ✅ G3 (1 criterion deferred) | Refusal accuracy, number guard, clarify-not-guess and the LangGraph layering boundary all PASSED; ≥90% numeric accuracy formally NOT MET — only one gold item (G01) has an independently-verified value, the rest need P5-01's benchmark by design. +P3-09 LangGraph orchestration (ADR 0010). P3-01/02 cut: already built in P0-07/P2-01 |
+| P4 | 28 | | 0 / 13 | ☐ G4 | **Up next.** P4-01 is unblocked (P3-07 done); D-AUTH (auth provider) still open, needed by P4-02 |
 | P5 | 11.5 | | 0 / 6 | ☐ G5 | |
 | P6 | 9.5 | | 0 / 5 | ☐ G6 | |
 | P7 | 4.5 | | 0 / 5 | ☐ G7 | |
-| **Total** | **129.5** | | **11 / 70** | | **0.5 days of buffer.** Anything added now must displace something |
+| **Total** | **129.5** | | **41 / 70** | | **0.5 days of buffer.** Anything added now must displace something |
 
 ---
 
