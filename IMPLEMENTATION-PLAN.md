@@ -291,7 +291,7 @@ Task line format (used by the issue script):
 - [x] **P4-02** | api | Authentication and user accounts | 3d | P4-01 | Sign-up/login works; provider choice recorded as a decision
 - [x] **P4-03** | api | Quotas (20 answers/month free), rate limits and a global spend/usage ceiling | 2d | P4-02 | 21st answer in a month is blocked with a clear message; tests included
 - [x] **P4-04** | api | Answer storage, history and audit log in Postgres | 2d | P4-01 | Every answer saved with inputs, outputs, versions and timings
-- [ ] **P4-05** | web | React app scaffold, routing and basic design system | 2d | — | App deploys to the free host; CI builds it
+- [x] **P4-05** | web | React app scaffold, routing and basic design system | 2d | — | App deploys to the free host; CI builds it
 - [x] **P4-06** | web | Chat UI with progress status | 3d | P4-05, P4-01 | A question goes through and shows step-by-step status
 - [x] **P4-07** | web | ~~Map view (district shading)~~ **CUT to table + chart** | 3d | P4-06 | Cut per §8 item 4, chosen by the owner 2026-12-18: [ADR 0012](docs/decisions/0012-boundary-licence-and-what-may-be-published.md) found a published map of India is the regulated act and LGD_Districts cannot back one until Survey of India answers in writing. The result is shown as a table beside the chart; no boundary geometry is deployed at all
 - [x] **P4-08** | web | Charts: time series and anomaly | 2d | P4-06 | Charts render from the API payload; accessible colors and labels
@@ -299,7 +299,7 @@ Task line format (used by the issue script):
 - [x] **P4-10** | web | Refusal UX: reason plus suggested alternative questions | 1.5d | P4-06, P3-04 | Each refusal rule shows an understandable message
 - [x] **P4-11** | web | Shareable answer link with citation footer | 2.5d | P4-04, P4-09 | Link opens a read-only answer page with full provenance
 - [x] **P4-12** | infra | Free-host cold-start handling: wake-up status, queueing, retry and a status page | 2d | P4-01 | Idle-start request succeeds with a clear "waking up" state
-- [ ] **P4-13** | infra | Deploy the staging environment on the free tiers | 1d | P4-01, P4-05 | Staging URL works end to end with the real derived store
+- [x] **P4-13** | infra | Deploy the staging environment on the free tiers | 1d | P4-01, P4-05 | Staging URL works end to end with the real derived store
 
 **Exit gate G4:** an outside tester can sign up, ask 5 in-scope questions and 2 out-of-scope questions without help; quotas work; staging stays within free-tier limits for a week.
 
@@ -413,11 +413,11 @@ Record every decision in `docs/decisions/` with date and reason.
 | P1 | 29 | | 13 / 13 | ✅ G1 | Full 1998–2026 history backfilled (both products, independently re-verified end to end, 2026-12-17); +P1-12 (credential-free alternative evaluated, Earthdata kept), +P1-13 (boundary currency) |
 | P2 | 17.5 | | 8 / 8 | ✅ G2 (1 waiver) | Golden tests and verifier passed outright; notebook reproduction waived "in CI" specifically (passes locally, no store in the hosted job). P2-05/06 cut: a district is ~1 MERRA-2 cell |
 | P3 | 20 | | 9 / 9 | ✅ G3 (1 criterion deferred) | Refusal accuracy, number guard, clarify-not-guess and the LangGraph layering boundary all PASSED; ≥90% numeric accuracy formally NOT MET — only one gold item (G01) has an independently-verified value, the rest need P5-01's benchmark by design. +P3-09 LangGraph orchestration (ADR 0010). P3-01/02 cut: already built in P0-07/P2-01 |
-| P4 | 28 | | 11 / 13 | ☐ G4 | **Built; deploy pending the owner.** P4-01–04, 06, 08–12 done; P4-07 cut to table + chart (ADR 0012); ADRs 0031–0035. P4-05/P4-13 wait only on a Vercel login and a Neon URL - config, bundle-size fix (522 → ~351 MB) and a shared Postgres checkpointer are in. CI repaired first (red since 2026-12-15). G4 needs a week on staging after that |
+| P4 | 28 | | 13 / 13 | ☐ G4 | **All 13 tasks done** (P4-07 cut to table + chart, ADR 0012). A protected Vercel preview (sin1) runs on Neon Postgres with the store mirrored from a GitHub release (ADR 0036): cold start 3.8 s, G01 1333.26 mm, sessions and paused clarifications survive instance restarts. **G4 still open:** it needs an outside tester and a week within free-tier limits on staging |
 | P5 | 11.5 | | 0 / 6 | ☐ G5 | |
 | P6 | 9.5 | | 0 / 5 | ☐ G6 | |
 | P7 | 4.5 | | 0 / 5 | ☐ G7 | |
-| **Total** | **129.5** | | **52 / 70** | | **0.5 days of buffer.** Anything added now must displace something |
+| **Total** | **129.5** | | **54 / 70** | | **0.5 days of buffer.** Anything added now must displace something |
 
 ---
 

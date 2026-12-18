@@ -75,11 +75,12 @@ what it published so the nightly run doesn't depend on reading the manifest back
 
 ## Still open
 
-- **Durable shared state needs Neon.** Until a Postgres URL is set, the preview's database is SQLite
-  in one instance's `/tmp`, and its checkpointer is in memory. Within one warm instance everything works
-  (sign-up, answers, history, notebook, share, clarify-resume, all checked). But a session created on
-  one instance was gone when a recycled one answered. Neon fixes both (`EARTH_AGENT_API_DATABASE_URL`,
-  `EARTH_AGENT_API_CHECKPOINT_URL`).
+- ~~**Durable shared state needs Neon.**~~ **Done 2026-12-18.** The first preview ran on SQLite in one
+  instance's `/tmp`, and a session was lost when an instance recycled. With Neon (pooled endpoint,
+  ap-southeast-1) as both the database and the LangGraph checkpointer, and the function moved to `sin1`
+  to sit beside it, the same check passes after a 5-minute wait: the session holds, the quota holds,
+  and a clarification paused before the wait resumes after it. Neon cold start 3.8 s, G01 in 4.1 s,
+  G03 (11 yearly files fetched cold) in 9.6 s.
 - **The nightly job must also publish**, or the deployed data freezes at the last manual publish. That
   means `tools/update.py` then `tools/publish_store.py --apply`, a change to the owner's scheduled task.
 - The release makes the derived statistics publicly downloadable. That was intended, and fits a

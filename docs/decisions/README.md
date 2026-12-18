@@ -82,7 +82,6 @@ on arithmetic and keyword matching.
 | A hand download of SoI's OVSF/1M/7 (free, but captcha-gated, so a person must click it) | 0012 | geometry cross-check |
 | Inter-state boundary alterations — the Assam–Arunachal agreement of 2023-04-20 is not enumerated | 0011 | unscheduled |
 | Vercel Python cold-start time, undocumented anywhere (client-side handling built, ADR 0035) | 0008, 0035 | the P4-13 preview |
-| Vercel login and a Neon Postgres URL, both the owner's to create | 0032-0035 | P4-05, P4-13 |
 | The rainfall store holds 2012-2026 only, although the ingest ledger counts 10,537 days since 1998 - anomaly questions with pre-2012 baselines (G14) answer "cannot answer" | found in P4 | before G4 |
 | The nightly update task had never run as of 2026-12-18 (first run 2026-12-19 03:00); rainfall is STALE until it does | 0030 | now |
 | Final consumer brand, cleared properly | 0009 | P7-05 |
