@@ -144,6 +144,7 @@ export interface AnswerSummary {
 
 export interface StoredAnswer {
   id: string;
+  job_id: string;
   question: string;
   today: string;
   status: TurnStatus;
@@ -152,6 +153,17 @@ export interface StoredAnswer {
   timings: Record<string, unknown>;
   created_at: string;
   share_slug: string | null;
+}
+
+/** A shared answer as anyone with the link sees it: no owner, no job id (P4-11). */
+export interface SharedAnswer {
+  question: string;
+  today: string;
+  status: TurnStatus;
+  result: TurnResult;
+  versions: Record<string, unknown>;
+  created_at: string;
+  share_slug: string;
 }
 
 /** An API failure, carrying the server's stable error code (ADR 0031). */
@@ -219,8 +231,9 @@ export const api = {
   answer: (id: string) => request<StoredAnswer>("GET", `/api/answers/${encodeURIComponent(id)}`),
   share: (id: string) =>
     request<{ share_slug: string; url: string }>("POST", `/api/answers/${encodeURIComponent(id)}/share`),
+  unshare: (id: string) => request<void>("DELETE", `/api/answers/${encodeURIComponent(id)}/share`),
   shared: (slug: string) =>
-    request<StoredAnswer>("GET", `/api/shared/${encodeURIComponent(slug)}`),
+    request<SharedAnswer>("GET", `/api/shared/${encodeURIComponent(slug)}`),
   notebookUrl: (id: string, format: "ipynb" | "py") =>
     `/api/answers/${encodeURIComponent(id)}/notebook.${format}`,
   sharedNotebookUrl: (slug: string, format: "ipynb" | "py") =>

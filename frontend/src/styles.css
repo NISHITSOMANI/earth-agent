@@ -366,6 +366,10 @@ code, pre {
 .num-left { font-variant-numeric: tabular-nums; }
 .map-note { font-size: 0.85rem; }
 
+.history { list-style: none; padding: 0; }
+.citation-footer h2 { font-size: 1rem; }
+.share { margin-top: var(--space-4); }
+
 .examples {
   padding-left: var(--space-4);
 }

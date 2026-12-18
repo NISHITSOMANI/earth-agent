@@ -51,6 +51,7 @@ __all__ = [
     "check_signup_allowed",
     "check_submit_rate",
     "client_key",
+    "count_events",
     "month_window",
     "note_event",
     "quota_for",
@@ -169,6 +170,11 @@ def note_event(db: Database, *keys: str) -> None:
         for key in keys:
             connection.execute(insert(rate_events).values(key=key, at=now))
         connection.execute(delete(rate_events).where(rate_events.c.at < now - dt.timedelta(days=1)))
+
+
+def count_events(db: Database, key: str, window: dt.timedelta) -> int:
+    """How many times ``key`` was noted within ``window``."""
+    return _count(db, key, window)
 
 
 def _count(db: Database, key: str, window: dt.timedelta) -> int:

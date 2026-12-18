@@ -80,6 +80,9 @@ class ApiSettings(BaseSettings):
     login_failures_per_email: int = Field(default=10, ge=1)
     login_failures_per_client: int = Field(default=30, ge=1)
     signups_per_client_per_hour: int = Field(default=5, ge=1)
+    #: A shared answer's notebook is public and each download re-runs a
+    #: computation (P4-11), so it is limited per client.
+    shared_notebooks_per_client_per_hour: int = Field(default=30, ge=1)
     #: The free-tier ceiling, for everyone at once. Sized against Vercel
     #: Hobby's 4 CPU-hours/month of Active CPU at a deliberately pessimistic
     #: ~1 CPU-second per job including cold starts - see ADR 0034.

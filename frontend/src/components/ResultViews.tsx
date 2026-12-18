@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, ApiError, type Job, type TurnResult } from "../lib/api";
 import { AnswerView } from "./AnswerView";
 import { RefusalView } from "./RefusalView";
+import { ShareControls } from "./ShareControls";
 import { Button, Notice } from "./ui";
 
 export function CannotAnswerView({ result }: { result: TurnResult }) {
@@ -62,7 +63,18 @@ export function ClarifyView({ job, onResumed }: { job: Job; onResumed: (job: Job
   );
 }
 
-export function ResultView({ job, onResumed, onAsk }: { job: Job; onResumed: (job: Job) => void; onAsk?: (q: string) => void }) {
+export function ResultView({
+  job,
+  onResumed,
+  onAsk,
+  shareSlug = null,
+}: {
+  job: Job;
+  onResumed: (job: Job) => void;
+  onAsk?: (q: string) => void;
+  /** Already shared? (a stored answer from the history) */
+  shareSlug?: string | null;
+}) {
   if (job.status === "failed") {
     return (
       <Notice tone="stop" role="alert">
@@ -77,7 +89,12 @@ export function ResultView({ job, onResumed, onAsk }: { job: Job; onResumed: (jo
   if (!result) return null;
   switch (result.status) {
     case "answered":
-      return result.answer ? <AnswerView answer={result.answer} answerId={job.answer_id ?? null} /> : null;
+      return result.answer ? (
+        <>
+          <AnswerView answer={result.answer} answerId={job.answer_id ?? null} />
+          {job.answer_id ? <ShareControls answerId={job.answer_id} initialSlug={shareSlug} /> : null}
+        </>
+      ) : null;
     case "refused":
       return <RefusalView result={result} onAsk={onAsk} />;
     case "cannot_answer":

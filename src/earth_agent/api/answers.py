@@ -1,4 +1,4 @@
-"""Answer history: every stored answer, for the account that asked it (task P4-04).
+"""Answer history, notebooks and sharing (tasks P4-04, P4-09, P4-11).
 
 * ``GET /api/answers`` - the signed-in user's answers, newest first (summaries).
 * ``GET /api/answers/{id}`` - one stored answer in full: inputs, outputs,
@@ -11,15 +11,18 @@ it. Re-running it against today's store is the notebook's job (P4-09).
 
 from __future__ import annotations
 
+import datetime as dt
+import secrets
 from typing import Any
 
 from fastapi import APIRouter, Query, Request, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from earth_agent.agent.service import ReproductionMismatch, export_reproduction
 from earth_agent.api.auth import CurrentUser, User
-from earth_agent.api.db import Database, answers
+from earth_agent.api.db import Database, answers, audit
 from earth_agent.api.errors import ApiError
+from earth_agent.api.limits import client_key, count_events, note_event
 from earth_agent.api.storage import answer_summary, stored_answer_json
 
 __all__ = ["owned_answer_row", "router"]
@@ -90,3 +93,90 @@ def notebook_response(row: Any, fmt: str, stem: str) -> Response:
 def answer_notebook(request: Request, answer_id: str, fmt: str, user: CurrentUser) -> Response:
     row = owned_answer_row(request, answer_id, user)
     return notebook_response(row, fmt, f"earth-agent-{row.id}")
+
+
+# --- sharing (P4-11) ---------------------------------------------------------------
+#
+# Sharing is opt-in, per answer, by its owner. A shared answer gets a random
+# slug unrelated to its id, so a share link reveals nothing about the account
+# or the job, and unsharing makes the old link stop working. A public reader
+# sees what the owner saw - the question, the answer, its provenance - and
+# never who asked: no owner, job id or email is in the public payload.
+
+
+def _public_json(row: Any) -> dict[str, Any]:
+    return {
+        "question": row.question,
+        "today": row.today,
+        "status": row.status,
+        "result": row.result,
+        "versions": row.versions,
+        "created_at": row.created_at.isoformat().replace("+00:00", "Z"),
+        "share_slug": row.share_slug,
+    }
+
+
+@router.post("/answers/{answer_id}/share")
+def share_answer(request: Request, answer_id: str, user: CurrentUser) -> dict[str, Any]:
+    row = owned_answer_row(request, answer_id, user)
+    if row.status != "answered":
+        raise ApiError(409, "not_shareable", "only an answered question can be shared")
+    slug = row.share_slug
+    if slug is None:
+        slug = secrets.token_urlsafe(12)
+        with _db(request).begin() as connection:
+            connection.execute(
+                update(answers).where(answers.c.id == row.id).values(share_slug=slug)
+            )
+            audit(connection, "answer.shared", user_id=user.id, subject_id=row.id)
+    return {"share_slug": slug, "url": f"/a/{slug}"}
+
+
+@router.delete("/answers/{answer_id}/share", status_code=204)
+def unshare_answer(request: Request, answer_id: str, user: CurrentUser) -> Response:
+    row = owned_answer_row(request, answer_id, user)
+    if row.share_slug is not None:
+        with _db(request).begin() as connection:
+            connection.execute(
+                update(answers).where(answers.c.id == row.id).values(share_slug=None)
+            )
+            audit(connection, "answer.unshared", user_id=user.id, subject_id=row.id)
+    return Response(status_code=204)
+
+
+def _shared_row(request: Request, slug: str) -> Any:
+    with _db(request).begin() as connection:
+        row = connection.execute(select(answers).where(answers.c.share_slug == slug)).first()
+    if row is None:
+        raise ApiError(
+            404,
+            "shared_answer_not_found",
+            "this link does not point to a shared answer (it may have been unshared)",
+        )
+    return row
+
+
+@router.get("/shared/{slug}")
+def shared_answer(request: Request, slug: str) -> dict[str, Any]:
+    """Public and read-only: no session needed."""
+    return _public_json(_shared_row(request, slug))
+
+
+@router.get("/shared/{slug}/notebook.{fmt}")
+def shared_notebook(request: Request, slug: str, fmt: str) -> Response:
+    """Public, so rate-limited per client: each call re-runs a computation."""
+    row = _shared_row(request, slug)
+    settings = request.app.state.settings
+    key = f"shared_notebook:{client_key(request, settings)}"
+    if (
+        count_events(_db(request), key, dt.timedelta(hours=1))
+        >= settings.shared_notebooks_per_client_per_hour
+    ):
+        raise ApiError(
+            429,
+            "rate_limited",
+            "too many notebook downloads from this connection; please try again later",
+            headers={"Retry-After": "3600"},
+        )
+    note_event(_db(request), key)
+    return notebook_response(row, fmt, f"earth-agent-shared-{slug}")
