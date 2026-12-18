@@ -71,3 +71,6 @@ desktop.ini
 # --- Models (Ollama stores elsewhere, but guard local copies) ---
 models/
 *.gguf
+
+# TypeScript incremental build state (tsc -b)
+frontend/*.tsbuildinfo

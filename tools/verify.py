@@ -14,6 +14,7 @@ there is no step to forget.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,21 +24,47 @@ if hasattr(sys.stdout, "reconfigure"):
 
 REPO = Path(__file__).resolve().parent.parent
 
+
+def _frontend_dir() -> Path:
+    """The web app's directory, with an upper-case drive letter on Windows.
+
+    Vitest loads itself twice - and then fails every suite with "failed to find
+    the current suite" - when the working directory's drive letter is lower
+    case (``l:\\...``), because Node resolves the same file under two spellings.
+    Found while setting up P4-05 on this machine; harmless everywhere else.
+    """
+    path = str(REPO / "frontend")
+    if len(path) > 1 and path[1] == ":":
+        path = path[0].upper() + path[1:]
+    return Path(path)
+
+
+FRONTEND = _frontend_dir()
+NPM = shutil.which("npm") or "npm"
+
 # Must mirror .github/workflows/ci.yml. If a step is added there, add it here.
-STEPS: list[tuple[str, list[str]]] = [
-    ("ruff check", [sys.executable, "-m", "ruff", "check", "."]),
-    ("ruff format --check", [sys.executable, "-m", "ruff", "format", "--check", "."]),
-    ("pytest", [sys.executable, "-m", "pytest", "-q", "-m", "not network and not earthdata"]),
-    ("plan integrity", [sys.executable, "tools/create_github_issues.py"]),
+STEPS: list[tuple[str, list[str], Path]] = [
+    ("ruff check", [sys.executable, "-m", "ruff", "check", "."], REPO),
+    ("ruff format --check", [sys.executable, "-m", "ruff", "format", "--check", "."], REPO),
+    (
+        "pytest",
+        [sys.executable, "-m", "pytest", "-q", "-m", "not network and not earthdata"],
+        REPO,
+    ),
+    ("plan integrity", [sys.executable, "tools/create_github_issues.py"], REPO),
+    # P4-05: the web app. Assumes `npm ci` has been run in frontend/ once.
+    ("web typecheck", [NPM, "run", "typecheck"], FRONTEND),
+    ("web tests", [NPM, "test"], FRONTEND),
+    ("web build", [NPM, "run", "build"], FRONTEND),
 ]
 
 
 def main() -> int:
     results: list[tuple[str, bool]] = []
-    for name, command in STEPS:
+    for name, command, cwd in STEPS:
         print(f"\n{'=' * 60}\n  {name}\n{'=' * 60}", flush=True)
         # No pipe: a pipeline would report the last stage's status, not ruff's.
-        code = subprocess.run(command, cwd=REPO).returncode
+        code = subprocess.run(command, cwd=cwd).returncode
         results.append((name, code == 0))
         if code != 0:
             print(f"\n  FAILED: {name} (exit {code})")
