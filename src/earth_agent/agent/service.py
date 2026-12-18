@@ -116,6 +116,8 @@ class TurnResult:
     #: once the user confirmed it - so an answer always says which wording
     #: it actually answers.
     rewritten_question: str | None = None
+    #: ADR 0039: a question offered in place of a refused one, ready to ask.
+    suggested_question: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
@@ -138,6 +140,7 @@ def _answer_from_state(state: dict[str, Any]) -> dict[str, Any]:
         "provenance": state.get("answer_provenance"),
         "provenance_note": state.get("answer_provenance_note"),
         "report": state.get("answer_report"),
+        "compare_chart_data": list(state.get("answer_compare_chart_data", [])),
     }
 
 
@@ -166,6 +169,7 @@ def _result_from_state(state: dict[str, Any], interrupt_value: Any) -> TurnResul
         "reason_code": state.get("reason_code", ""),
         "message": state.get("message", ""),
         "suggested_alternative": state.get("suggested_alternative"),
+        "suggested_question": state.get("suggested_question"),
         "spec": state.get("spec"),
         "caveat_codes": list(state.get("caveat_codes", [])),
     }

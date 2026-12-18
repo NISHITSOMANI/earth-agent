@@ -39,6 +39,14 @@ const RULES: Record<string, Rule> = {
     title: "That hasn't happened yet",
     why: "This tool reports what satellites and reanalysis measured. It does not forecast.",
   },
+  period_not_complete: {
+    title: "That period isn't over yet",
+    why: "The period you asked about is still running, or its last days have not been published. A figure for the days so far is not a figure for the whole period, so we don't show one under the whole period's name - but you can ask for the days so far.",
+  },
+  comparison_not_understood: {
+    title: "We couldn't tell what to compare with",
+    why: "Your question compares with something, but we could only read part of it. We can compare two periods (a year, a month and year, or a season and year) or compare with the normal. Answering without the comparison would answer a different question, so we don't.",
+  },
   latency_unavailable: {
     title: "That data isn't published yet",
     why: "NASA publishes each day's data after a delay - about a day for rainfall, and about two weeks for temperature. The period you asked about has happened, but its data has not arrived yet.",
@@ -111,6 +119,13 @@ export function RefusalView({ result, onAsk }: { result: TurnResult; onAsk?: (q:
       {result.suggested_alternative ? (
         <p>
           <strong>Try instead:</strong> {result.suggested_alternative}
+        </p>
+      ) : null}
+      {result.suggested_question && onAsk ? (
+        <p>
+          <Button onClick={() => onAsk(result.suggested_question as string)}>
+            Ask: “{result.suggested_question}”
+          </Button>
         </p>
       ) : null}
       {onAsk ? (

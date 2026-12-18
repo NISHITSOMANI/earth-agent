@@ -66,12 +66,20 @@ export interface Answer {
   /** Each baseline year's aggregate, as the engine computed it (P4-08). */
   baseline_values: Record<string, number | null>;
   /** What the chart data is: variable, its units, and the period (P4-08). */
-  chart_meta: { variable?: string; variable_label?: string; units?: string; period_label?: string };
+  chart_meta: {
+    variable?: string;
+    variable_label?: string;
+    units?: string;
+    period_label?: string;
+    compare_period_label?: string;
+  };
   map_data: MapData;
   provenance: Provenance | null;
   provenance_note: string | null;
   /** ADR 0038: the AI-written report around the answer, when a local model is configured. */
   report?: Report | null;
+  /** ADR 0039: the compared period's daily series, for a two-period comparison. */
+  compare_chart_data?: ChartPoint[];
 }
 
 /**
@@ -119,6 +127,8 @@ export interface TurnResult {
   caveat_codes: string[];
   /** The confirmed rewording this turn was answered from, if any (ADR 0037). */
   rewritten_question?: string | null;
+  /** ADR 0039: a question offered in place of a refused one, ready to ask as written. */
+  suggested_question?: string | null;
 }
 
 export interface Job {

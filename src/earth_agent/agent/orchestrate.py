@@ -80,7 +80,7 @@ from earth_agent.agent.refuse import Decision, Outcome, decide, resume_clarified
 from earth_agent.agent.report import ReportModel, build_report
 from earth_agent.agent.rewrite import REWRITABLE_CODES, Rewriter, accept_rewrite
 from earth_agent.engine.provenance import ProvenanceCard
-from earth_agent.engine.spec import QuerySpec
+from earth_agent.engine.spec import Period, QuerySpec
 from earth_agent.paths import REPO_ROOT
 
 __all__ = [
@@ -132,6 +132,12 @@ class GraphState(TypedDict, total=False):
     #: not-yet-resolved spec, needed to resume); ``None`` for REFUSE.
     spec: dict[str, Any] | None
     caveat_codes: list[str]
+    #: ADR 0039: ``{"start": ISO, "end": ISO}`` of the period the question
+    #: compares with, or ``None``.
+    compare_period: dict[str, str] | None
+    #: ADR 0039: a question offered in place of a refused one (never asked
+    #: on the user's behalf), or ``None``.
+    suggested_question: str | None
 
     clarification_question: str | None
     clarification_options: list[ClarificationOption]
@@ -178,6 +184,7 @@ class GraphState(TypedDict, total=False):
     answer_map_data: dict[str, Any]
     answer_provenance: dict[str, Any] | None
     answer_provenance_note: str | None
+    answer_compare_chart_data: list[dict[str, Any]]
     #: ADR 0038: the AI-written report around the answer, or ``None`` - no
     #: report model, or none passed :func:`~earth_agent.agent.report.build_report`'s
     #: checks. The answer above stands either way.
@@ -192,7 +199,18 @@ def _decision_to_state(decision: Decision) -> dict[str, Any]:
         "suggested_alternative": decision.suggested_alternative,
         "spec": decision.spec.model_dump(mode="json") if decision.spec is not None else None,
         "caveat_codes": list(decision.caveat_codes),
+        "compare_period": (
+            decision.compare_period.model_dump(mode="json")
+            if decision.compare_period is not None
+            else None
+        ),
+        "suggested_question": decision.suggested_question,
     }
+
+
+def _compare_period_from(state: GraphState) -> Period | None:
+    raw = state.get("compare_period")
+    return Period.model_validate(raw) if raw else None
 
 
 def _question_for(state: GraphState) -> str:
@@ -289,7 +307,9 @@ def decide_node(state: GraphState) -> dict[str, Any]:
         }
 
     chosen = decision.clarification.options[chosen_index]
-    resumed = resume_clarified(decision.spec, chosen.to_region())
+    resumed = resume_clarified(
+        decision.spec, chosen.to_region(), compare_period=decision.compare_period
+    )
     result = _decision_to_state(resumed)
     result["clarification_question"] = decision.clarification.question
     result["clarification_options"] = options
@@ -381,7 +401,12 @@ def compose_node(state: GraphState) -> dict[str, Any]:
         return {}
 
     spec = QuerySpec.model_validate(state["spec"])
-    decision = Decision(Outcome.ALLOW, spec=spec, caveat_codes=tuple(state.get("caveat_codes", ())))
+    decision = Decision(
+        Outcome.ALLOW,
+        spec=spec,
+        caveat_codes=tuple(state.get("caveat_codes", ())),
+        compare_period=_compare_period_from(state),
+    )
     answer = compose(decision)
 
     if not answer.ok:
@@ -417,6 +442,7 @@ def compose_node(state: GraphState) -> dict[str, Any]:
             provenance_to_json(answer.provenance) if answer.provenance is not None else None
         ),
         "answer_provenance_note": answer.provenance_note,
+        "answer_compare_chart_data": _points_to_json(answer.compare_chart_data),
     }
 
 
@@ -469,6 +495,7 @@ def _answer_from_state(state: GraphState) -> Answer:
             int(year): value for year, value in (state.get("answer_baseline_values") or {}).items()
         },
         chart_meta=dict(state.get("answer_chart_meta", {})),
+        compare_chart_data=_points_from_json(state.get("answer_compare_chart_data")),
         map_data=dict(state.get("answer_map_data", {})),
     )
 

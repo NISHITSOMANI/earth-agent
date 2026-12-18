@@ -185,6 +185,8 @@ def _suspicious_characters(text: str) -> list[str]:
 def _legitimate_dates(answer: Answer) -> set[str]:
     """Every day this answer actually rests on, as ISO text."""
     days = {point.date.isoformat() for point in answer.chart_data}
+    # A comparison's other period (ADR 0039) is a day the answer rests on too.
+    days.update(point.date.isoformat() for point in answer.compare_chart_data)
     for window in answer.baseline_chart_data.values():
         days.update(point.date.isoformat() for point in window)
     return days

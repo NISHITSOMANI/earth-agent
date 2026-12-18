@@ -61,6 +61,7 @@ from earth_agent.engine.regions import load_state_names, state_key
 from earth_agent.engine.spec import DEFAULT_BASELINE_YEARS, Operation, RegionType, Variable
 
 __all__ = [
+    "CODE_COMPARISON_NOT_UNDERSTOOD",
     "CODE_DATE_NOT_FOUND",
     "CODE_QUERY_INVALID",
     "CODE_REGION_NOT_FOUND",
@@ -95,6 +96,12 @@ CODE_QUERY_INVALID = "query_invalid"
 #: format to carry a run policy is future work tracked in the ADR, not done
 #: here (schema.py is explicitly out of this task's scope).
 CODE_RUN_POLICY_UNSUPPORTED = "run_policy_unsupported"
+#: The question compares with something, and what it compares with is neither
+#: a period the rules can read nor a normal. Before this code existed such a
+#: question was answered without its comparison ("drier than the previous 10
+#: years" got a plain total; "2025 compared to 2020" got 2025 against the
+#: 2001-2020 normal) - a different question, answered silently.
+CODE_COMPARISON_NOT_UNDERSTOOD = "comparison_not_understood"
 
 #: ``[code] message`` is exactly how :mod:`earth_agent.engine.spec` formats a
 #: :class:`~earth_agent.engine.spec.Problem` (see ``Problem.__str__``), and
@@ -299,6 +306,11 @@ class ParseResult:
     query: Query | None
     errors: tuple[str, ...] = ()
     codes: tuple[str, ...] = ()
+    #: Set when the question compares its period with another one ("July 2026
+    #: compared to July 2022", "was 2023 wetter than 2022"): that other
+    #: period's first and last day. ``query`` then describes the first period
+    #: only, with a plain (non-anomaly) operation.
+    compare_period: tuple[dt.date, dt.date] | None = None
 
     @property
     def ok(self) -> bool:
@@ -519,6 +531,92 @@ def _extract_period(lower: str, today: dt.date) -> tuple[dt.date, dt.date] | Non
     return None
 
 
+# --- comparisons ----------------------------------------------------------------
+
+#: A phrase that introduces what the question compares against. Text before
+#: it names the period asked about; text after it, the comparison.
+_COMPARE_MARKER_RE = re.compile(
+    r"\b(?:compared\s+(?:to|with)|in\s+comparison\s+(?:to|with)|relative\s+to|"
+    r"versus|vs\.?|against)(?=\s|$)",
+    re.IGNORECASE,
+)
+#: "than", when a comparative word comes before it: "wetter ... than",
+#: "more rain fell in 2023 than".
+_COMPARATIVE_THAN_RE = re.compile(
+    r"\b(?:wetter|drier|dryer|hotter|colder|warmer|cooler|higher|lower|more|less)\b"
+    r"(?:\s+[\w-]+){0,6}?\s+(than)\b",
+    re.IGNORECASE,
+)
+#: What the comparison side says when it means a normal, not a period.
+_BASELINE_TARGET_RE = re.compile(
+    r"\b(?:normal|usual|average|typical|norm|mean)\b|\b(?:previous|last|past)\s+\d{1,3}\s+years?\b"
+    r"|\b\d{1,3}[- ]years?\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _Comparison:
+    left: str
+    right: str
+
+
+def _split_comparison(lower: str) -> _Comparison | None:
+    """The text before and after the first comparison phrase, if there is one."""
+    marker = _COMPARE_MARKER_RE.search(lower)
+    than = _COMPARATIVE_THAN_RE.search(lower)
+    candidates = []
+    if marker:
+        candidates.append((marker.start(), marker.end()))
+    if than:
+        candidates.append((than.start(1), than.end(1)))
+    if not candidates:
+        return None
+    start, end = min(candidates)
+    return _Comparison(lower[:start], lower[end:])
+
+
+def _shift_to_year(period: tuple[dt.date, dt.date], year: int) -> tuple[dt.date, dt.date]:
+    """The same calendar window, starting in ``year`` (29 February becomes 28th)."""
+
+    def move(day: dt.date, to: int) -> dt.date:
+        try:
+            return day.replace(year=to)
+        except ValueError:
+            return dt.date(to, 2, 28)
+
+    start, end = period
+    return move(start, year), move(end, year + (end.year - start.year))
+
+
+def _names_its_own_window(text: str) -> bool:
+    """Whether ``text`` names a month, a season or exact dates - more than a bare year."""
+    return bool(
+        _MONTH_YEAR_RE.search(text)
+        or _ISO_DATE_RE.search(text)
+        or _contains_any(text, _SEASON_MONSOON_WORDS + _SEASON_RABI_WORDS)
+        or any(_contains_phrase(text, month) for month in _MONTHS)
+    )
+
+
+def _compared_period(
+    comparison: _Comparison, period: tuple[dt.date, dt.date], today: dt.date
+) -> tuple[dt.date, dt.date] | None:
+    """The period the comparison side names, or ``None`` if it names none.
+
+    A bare year means "the same window in that year": "July 2026 compared to
+    2022" is July 2022, "the 2023 monsoon vs 2022" is the 2022 monsoon.
+    """
+    right = comparison.right
+    if not _names_its_own_window(right):
+        years = _YEAR_RE.findall(right)
+        match = _YEAR_RE.search(right)
+        if match is None or len(years) != 1:
+            return None
+        return _shift_to_year(period, int(match.group(0)))
+    return _extract_period(right, today)
+
+
 # --- operation and baseline -----------------------------------------------------
 
 
@@ -604,12 +702,45 @@ def parse_question(question: str, today: dt.date | None = None) -> ParseResult:
         )
     region_type, region_name = region_match
 
-    period = _extract_period(lower, today)
+    comparison = _split_comparison(lower)
+    compare_period: tuple[dt.date, dt.date] | None = None
+    if comparison is not None and not _BASELINE_TARGET_RE.search(comparison.right):
+        # A comparison with another period, not with a normal.
+        period = _extract_period(comparison.left, today)
+        if period is not None:
+            compare_period = _compared_period(comparison, period, today)
+        if period is None or compare_period is None:
+            what = comparison.right.strip(" ?.!") or "nothing"
+            return _fail(
+                CODE_COMPARISON_NOT_UNDERSTOOD,
+                f"the question compares with {what!r}, which is neither a period the rules can "
+                "read (a year, a month and year, or a season and year) nor a normal; answering "
+                "without the comparison would answer a different question",
+            )
+        if compare_period == period:
+            return _fail(
+                CODE_COMPARISON_NOT_UNDERSTOOD,
+                "the question compares a period with itself",
+            )
+        operation = _detect_operation(comparison.left, variable)
+        if operation in (Operation.TIMESERIES, Operation.ANOMALY):
+            return _fail(
+                CODE_COMPARISON_NOT_UNDERSTOOD,
+                f"a {operation.value} cannot be compared between two periods as one number; ask "
+                "for the total, the average, the highest or the lowest in each",
+            )
+    else:
+        period = _extract_period(lower, today)
+        operation = _detect_operation(lower, variable)
+        if comparison is not None:
+            # Compared with a normal ("drier than the previous 10 years"): an
+            # anomaly, whatever the rest of the wording - the comparative
+            # regex alone missed this phrasing and answered a plain total.
+            operation = Operation.ANOMALY
     if period is None:
         return _fail(CODE_DATE_NOT_FOUND, "no date, month, year or season found in the question")
     start, end = period
 
-    operation = _detect_operation(lower, variable)
     baseline = BASELINE_NONE
     if operation is Operation.ANOMALY:
         baseline = _trailing_baseline(lower, start.year) or BASELINE_NONE
@@ -628,4 +759,4 @@ def parse_question(question: str, today: dt.date | None = None) -> ParseResult:
         codes = tuple(dict.fromkeys(_PROBLEM_CODE_RE.findall(str(error))))
         return ParseResult(None, (str(error),), codes or (CODE_QUERY_INVALID,))
 
-    return ParseResult(query)
+    return ParseResult(query, compare_period=compare_period)

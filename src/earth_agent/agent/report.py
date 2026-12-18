@@ -409,6 +409,8 @@ def _main(spec: QuerySpec, answer: Answer) -> Computed:
             {"answer": Slot(f"how many days of daily {variable} values the chart shows", phrase)},
             (answer,),
         )
+    if "compare.value" in answer.facts:
+        return _comparison(spec, answer, variable)
     word = {
         Operation.TOTAL: "total",
         Operation.MEAN: "average",
@@ -417,6 +419,49 @@ def _main(spec: QuerySpec, answer: Answer) -> Computed:
     }[op]
     row, slots = _value_slots("answer", f"the {word} {variable} (the direct answer)", answer)
     return Computed(f"{word[:1].upper()}{word[1:]} {variable}", row, slots, (answer,))
+
+
+def _comparison(spec: QuerySpec, answer: Answer, variable: str) -> Computed:
+    """Slots for a two-period comparison (ADR 0039): the answer, the other
+    period's value, and the difference with its direction - decided here,
+    from the computed values."""
+    facts, units = answer.facts, _units(answer)
+    meta = answer.chart_meta
+    other_span = _span(
+        dt.date.fromisoformat(meta["compare_period_start"]),
+        dt.date.fromisoformat(meta["compare_period_end"]),
+    )
+    answer_slots = _value_slots("answer", f"the {variable} in the period asked about", answer)[1]
+    other = _amount(facts["compare.value"], units)
+    if "compare.when" in facts:
+        other = other + " on " + _day(str(facts["compare.when"]))
+    a, b = facts["value"], facts["compare.value"]
+    if facts.get("compare.difference_abs") == 0:
+        gap = "the same as the " + other + " of " + other_span
+    else:
+        rain = spec.variable is Variable.PRECIPITATION
+        word = ("more" if a > b else "less") if rain else ("higher" if a > b else "lower")
+        gap = _amount(facts["compare.difference_abs"], units)
+        if "compare.percent_abs" in facts:
+            gap = gap + " (" + _num(facts["compare.percent_abs"]) + "%)"
+        gap = gap + f" {word} than the " + other + " of " + other_span
+    slots = {
+        **answer_slots,
+        "comparison": Slot(
+            "how the period compares with the other period asked about, with the difference "
+            "and its direction, e.g. 'X mm (Y%) less than the Z mm of 1 Jul 2022 to 31 Jul 2022'",
+            gap,
+        ),
+    }
+    row = answer_slots["answer"].phrase
+    if "answer_date" in answer_slots:
+        row = row + " on " + answer_slots["answer_date"].phrase
+    return Computed(
+        f"{variable[:1].upper()}{variable[1:]}, compared",
+        row + "; " + gap,
+        slots,
+        (answer,),
+    )
 
 
 def _decision(spec: QuerySpec, caveat_codes: tuple[str, ...]) -> Decision:
@@ -521,6 +566,7 @@ def _merge(answers: Iterable[Answer]) -> Answer:
     for index, answer in enumerate(answers):
         facts.update({f"{index}.{key}": value for key, value in answer.facts.items()})
         chart.extend(answer.chart_data)
+        chart.extend(answer.compare_chart_data)
         baseline.update(answer.baseline_chart_data)
         baseline_values.update(answer.baseline_values)
     return replace(
@@ -611,7 +657,28 @@ _JUDGEMENT_WORDS = (
     "high",
     "low",
 )
-_JUDGEMENT_RE = re.compile(r"\b(" + "|".join(_JUDGEMENT_WORDS) + r")\b", re.IGNORECASE)
+#: Claims about time the model cannot know: found by the first comparison
+#: report, which called July 2022 "the previous year" of July 2026 and a
+#: 10-year normal "the long-term average".
+_TIME_CLAIMS = (
+    "previous year",
+    "last year",
+    "this year",
+    "next year",
+    "long-term",
+    "long term",
+    "decade",
+    "decades",
+    "century",
+    "ever",
+    "all-time",
+    "historic",
+    "historical",
+)
+_JUDGEMENT_RE = re.compile(
+    r"\b(" + "|".join(re.escape(w) for w in (*_JUDGEMENT_WORDS, *_TIME_CLAIMS)) + r")\b",
+    re.IGNORECASE,
+)
 
 
 def _normalise(text: str, slots: dict[str, Slot]) -> str:

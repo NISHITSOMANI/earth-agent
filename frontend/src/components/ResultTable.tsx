@@ -28,6 +28,11 @@ const FACT_LABELS: [string, string][] = [
   ["anomaly.n_years", "Baseline years"],
   ["coverage.n_days_with_data", "Days with data"],
   ["coverage.n_days", "Days in period"],
+  // ADR 0039: a comparison of two periods.
+  ["compare.value", "Compared period"],
+  ["compare.when", "On (compared period)"],
+  ["compare.difference_abs", "Difference"],
+  ["compare.percent_abs", "Difference (%)"],
 ];
 
 const UNITLESS = new Set([
@@ -37,6 +42,8 @@ const UNITLESS = new Set([
   "anomaly.n_years",
   "coverage.n_days_with_data",
   "coverage.n_days",
+  "compare.when",
+  "compare.percent_abs",
 ]);
 
 export function ResultTable({ answer }: { answer: Answer }) {
@@ -74,6 +81,12 @@ export function ResultTable({ answer }: { answer: Answer }) {
             <tr>
               <th scope="row">Period (UTC days)</th>
               <td>{answer.chart_meta.period_label}</td>
+            </tr>
+          ) : null}
+          {answer.chart_meta.compare_period_label ? (
+            <tr>
+              <th scope="row">Compared with (UTC days)</th>
+              <td>{answer.chart_meta.compare_period_label}</td>
             </tr>
           ) : null}
           {facts.map(([key, label]) => (

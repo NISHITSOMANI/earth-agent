@@ -83,7 +83,7 @@ from earth_agent.agent.refuse import Decision, Outcome
 from earth_agent.data.store import StoreError
 from earth_agent.engine.analysis import AnalysisResult, EngineError, RegionUnresolved, analyse
 from earth_agent.engine.provenance import ProvenanceCard, ProvenanceError, build_provenance
-from earth_agent.engine.spec import BaselineKind, Operation, Variable
+from earth_agent.engine.spec import BaselineKind, Operation, Period, Variable
 from earth_agent.engine.units import display_round
 from earth_agent.engine.verify import ConfidenceLevel, VerifyReport, verify
 
@@ -162,6 +162,9 @@ class Answer:
     #: ``display_units`` is the *headline's* unit) and titled a temperature
     #: chart with the product's internal name ("T2MMIN").
     chart_meta: dict[str, str] = field(default_factory=dict)
+    #: The compared period's own daily series, when the question compared two
+    #: periods ("July 2026 compared to July 2022"). Empty otherwise.
+    compare_chart_data: tuple[ChartPoint, ...] = ()
     map_data: dict[str, Any] = field(default_factory=dict)
     provenance: ProvenanceCard | None = None
     #: Set only when ``provenance`` is ``None`` despite ``ok=True`` - see the
@@ -312,6 +315,55 @@ def _compose_anomaly(
     return sentence
 
 
+_COMPARE_OPENING = {
+    Operation.TOTAL: "Total {variable} in {region} over {period}",
+    Operation.MEAN: "Average {variable} in {region} over {period}",
+    Operation.MAX: "The highest {variable} in {region} during {period}",
+    Operation.MIN: "The lowest {variable} in {region} during {period}",
+}
+
+
+def _compose_comparison(result: AnalysisResult, other: AnalysisResult, facts: dict) -> str:
+    """One period against another, both computed by the engine (ADR 0039).
+
+    The difference is taken between the two values *as displayed*, the same
+    rule the anomaly sentence follows, so the stated gap always equals the
+    gap between the two figures the reader sees. A percentage is given only
+    for rainfall, and only against a non-zero amount: a percentage of a
+    temperature level depends on its scale (the anomaly rule, again).
+    """
+    variable = _variable_label(result.spec.variable)
+    units = result.units
+    a_raw, b_raw = result.reported_value, other.reported_value
+    a = _record(facts, "value", a_raw)
+    b = _record(facts, "compare.value", b_raw)
+    opening = _COMPARE_OPENING[result.operation].format(
+        variable=variable, region=result.region.label, period=result.spec.period.label
+    )
+    a_when = b_when = ""
+    if result.operation in (Operation.MAX, Operation.MIN):
+        a_when = " (on " + _record(facts, "when", result.when.isoformat()) + ")"
+        b_when = " (on " + _record(facts, "compare.when", other.when.isoformat()) + ")"
+    sentence = (
+        f"{opening} was {a} {units}{a_when}, compared with {b} {units}{b_when} over "
+        f"{other.spec.period.label}"
+    )
+    difference = display_round(a_raw - b_raw, units)
+    is_rain = result.spec.variable is Variable.PRECIPITATION
+    if difference == 0:
+        _record(facts, "compare.difference_abs", 0.0)
+        return sentence + ": the same, at the precision shown."
+    more, less = ("more", "less") if is_rain else ("higher", "lower")
+    direction = more if difference > 0 else less
+    gap = _record(facts, "compare.difference_abs", abs(difference))
+    sentence += f": {gap} {units} {direction}"
+    if is_rain and b_raw != 0:
+        percent = display_round(100 * (a_raw - b_raw) / b_raw, "percent")
+        if percent != 0:
+            sentence += f" ({_record(facts, 'compare.percent_abs', abs(percent))}% {direction})"
+    return sentence + "."
+
+
 def _compose_prose(result: AnalysisResult, facts: dict) -> str:
     variable_label = _variable_label(result.spec.variable)
     region_label = result.region.label
@@ -407,6 +459,29 @@ def _no_number(code: str, message: str) -> Answer:
 # --- the entry point ---------------------------------------------------------------------
 
 
+_CONFIDENCE_ORDER = (ConfidenceLevel.LOW, ConfidenceLevel.MEDIUM, ConfidenceLevel.HIGH)
+
+
+def _compare_side(spec: Any, period: Period) -> tuple[AnalysisResult, VerifyReport] | Answer:
+    """The compared period's result and verification, or the no-number Answer
+    that says why it could not be computed - for which the whole comparison
+    is withheld: half a comparison is not an answer to it."""
+    other_spec = spec.model_copy(update={"period": period})
+    try:
+        other = analyse(other_spec)
+    except (RegionUnresolved, EngineError) as error:
+        return _no_number(error.code, f"the period compared with ({period.label}): {error}")
+    except StoreError as error:
+        return _no_number("store_broken", f"the derived store itself could not be read: {error}")
+    other_report = verify(other)
+    if not other_report.ok:
+        rejection = other_report.rejections[0]
+        return _no_number(
+            rejection.code, f"the period compared with ({period.label}): {rejection.message}"
+        )
+    return other, other_report
+
+
 def compose(decision: Decision) -> Answer:
     """Turn an ``ALLOW`` :class:`~earth_agent.agent.refuse.Decision` into an :class:`Answer`.
 
@@ -447,6 +522,14 @@ def compose(decision: Decision) -> Answer:
         rejection = report.rejections[0]
         return _no_number(rejection.code, rejection.message)
 
+    other: AnalysisResult | None = None
+    other_report: VerifyReport | None = None
+    if decision.compare_period is not None:
+        compared = _compare_side(spec, decision.compare_period)
+        if isinstance(compared, Answer):
+            return compared
+        other, other_report = compared
+
     try:
         provenance: ProvenanceCard | None = build_provenance(result)
         provenance_note = None
@@ -460,9 +543,20 @@ def compose(decision: Decision) -> Answer:
         )
 
     facts: dict[str, Any] = {}
-    prose = _compose_prose(result, facts)
+    if other is not None:
+        prose = _compose_comparison(result, other, facts)
+    else:
+        prose = _compose_prose(result, facts)
     if report.confidence is not ConfidenceLevel.HIGH:
         prose += _confidence_note(result, report, facts)
+    confidence = report.confidence
+    caveats = _caveat_texts(decision, report, result)
+    if other is not None and other_report is not None:
+        if other_report.confidence is not ConfidenceLevel.HIGH:
+            prose += " The period compared with:" + _confidence_note(other, other_report, facts)
+        confidence = min((report.confidence, other_report.confidence), key=_CONFIDENCE_ORDER.index)
+        extra = _caveat_texts(decision, other_report, other)
+        caveats = tuple(dict.fromkeys((*caveats, *extra)))
 
     chart_data = tuple(ChartPoint(d, v) for d, v in result.series)
     baseline_chart_data = (
@@ -487,6 +581,12 @@ def compose(decision: Decision) -> Answer:
         "units": result.anomaly.units if result.anomaly is not None else result.units,
         "period_label": result.spec.period.label,
     }
+    compare_chart_data: tuple[ChartPoint, ...] = ()
+    if other is not None:
+        chart_meta["compare_period_label"] = other.spec.period.label
+        chart_meta["compare_period_start"] = other.spec.period.start.isoformat()
+        chart_meta["compare_period_end"] = other.spec.period.end.isoformat()
+        compare_chart_data = tuple(ChartPoint(d, v) for d, v in other.series)
     map_data = {
         "region_type": result.region.type.value,
         "label": result.region.label,
@@ -498,13 +598,14 @@ def compose(decision: Decision) -> Answer:
         ok=True,
         prose=prose,
         facts=facts,
-        confidence=report.confidence.value,
-        caveats=_caveat_texts(decision, report, result),
+        confidence=confidence.value,
+        caveats=caveats,
         limitation_texts=_limitation_texts(result, report.limitation_codes),
         chart_data=chart_data,
         baseline_chart_data=baseline_chart_data,
         baseline_values=baseline_values,
         chart_meta=chart_meta,
+        compare_chart_data=compare_chart_data,
         map_data=map_data,
         provenance=provenance,
         provenance_note=provenance_note,

@@ -24,6 +24,8 @@ const OTHER_CODES = [
   "region_not_found",
   "date_not_found",
   "clarification_invalid_choice",
+  "period_not_complete",
+  "comparison_not_understood",
 ];
 
 describe("refusal UX (P4-10)", () => {
@@ -62,6 +64,30 @@ describe("refusal UX (P4-10)", () => {
     expect(screen.getByText(/never count against your monthly answers/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "How much rain fell in Surat district during the 2023 monsoon?" }));
     expect(onAsk).toHaveBeenCalledWith("How much rain fell in Surat district during the 2023 monsoon?");
+  });
+
+  it("offers the server's suggested question as one click (ADR 0039)", async () => {
+    const onAsk = vi.fn();
+    const offered = "Total rainfall in Ahmadabad from 2026-01-01 to 2026-12-18";
+    render(
+      <RefusalView
+        onAsk={onAsk}
+        result={result({
+          status: "refused",
+          reason_code: "period_not_complete",
+          message: "the period runs to 2026-12-31",
+          suggested_question: offered,
+        })}
+      />,
+    );
+    expect(screen.getByText("That period isn't over yet.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: `Ask: “${offered}”` }));
+    expect(onAsk).toHaveBeenCalledWith(offered);
+  });
+
+  it("offers no suggested question when there is none", () => {
+    render(<RefusalView onAsk={vi.fn()} result={result({ status: "refused", reason_code: "future_date", message: "m" })} />);
+    expect(screen.queryByRole("button", { name: /^Ask:/ })).not.toBeInTheDocument();
   });
 
   it("still renders an unknown future rule, with the server's message intact", () => {

@@ -53,12 +53,14 @@ and "terrain flag" is read as "flag it, don't block it."
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import re
 from dataclasses import dataclass, field
 from enum import StrEnum
 
 from earth_agent.agent.parser import (
+    CODE_COMPARISON_NOT_UNDERSTOOD,
     CODE_DATE_NOT_FOUND,
     CODE_QUERY_INVALID,
     CODE_REGION_NOT_FOUND,
@@ -71,12 +73,23 @@ from earth_agent.agent.parser import (
 from earth_agent.agent.parser import _detect_variable as _parser_detect_variable
 from earth_agent.data.boundaries import DistrictStatus, get_district_index
 from earth_agent.engine.regions import Clarification, Status, resolve_region
-from earth_agent.engine.spec import QuerySpec, Region, RegionType, SpecError, Variable
+from earth_agent.engine.spec import (
+    BaselineKind,
+    Operation,
+    Period,
+    QuerySpec,
+    Region,
+    RegionType,
+    SpecError,
+    Variable,
+    parse_spec,
+)
 from earth_agent.registry import RunType, get_registry
 
 __all__ = [
     "CODE_FUTURE_DATE",
     "CODE_LATENCY_UNAVAILABLE",
+    "CODE_PERIOD_NOT_COMPLETE",
     "Decision",
     "Outcome",
     "decide",
@@ -90,6 +103,12 @@ CODE_FUTURE_DATE = "future_date"
 #: period is five days in the past, inside MERRA-2's processing latency, that
 #: the product "does not forecast" - true of the other case, false of this one.
 CODE_LATENCY_UNAVAILABLE = "latency_unavailable"
+#: A period that has started but whose last days are not published yet - most
+#: often "in 2026" asked during 2026. Answering the days so far under the
+#: period's own name would be a silent substitution, so it is refused, with
+#: the days-so-far question offered for the user to ask instead
+#: (:attr:`Decision.suggested_question`).
+CODE_PERIOD_NOT_COMPLETE = "period_not_complete"
 
 _SUB_GRID_MESSAGE = (
     "a single coordinate or farm/village/field is far finer than this "
@@ -152,6 +171,14 @@ class Decision:
     #: Boundary/terrain caveat codes to surface on an ALLOW answer (see the
     #: module docstring's "terrain flag" note). Always empty off the ALLOW path.
     caveat_codes: tuple[str, ...] = field(default=())
+    #: Set on ALLOW (and CLARIFY) when the question compares ``spec``'s period
+    #: with another one; that other period, already checked the same way.
+    compare_period: Period | None = None
+    #: A question this product can answer that is the nearest honest version
+    #: of the one refused, ready to be asked as written - offered, never
+    #: substituted. Set only when it has been checked to parse back to the
+    #: intended request.
+    suggested_question: str | None = None
 
     @property
     def allowed(self) -> bool:
@@ -248,6 +275,14 @@ def _on_parser_failure(code: str, message: str, question_lower: str) -> Decision
             message,
             "name a date, month, year or season (e.g. 'the 2023 monsoon') in the question",
         )
+    if code == CODE_COMPARISON_NOT_UNDERSTOOD:
+        return _refuse(
+            code,
+            message,
+            "compare two periods ('rainfall in Pune in July 2024 compared to July 2023') or "
+            "compare with normal ('...compared with the previous 10 years'); comparing two "
+            "places is not supported yet",
+        )
     # CODE_QUERY_INVALID and anything else: fall through to the generic path below.
     return _refuse(code, message, _SPEC_CODE_FALLBACK)
 
@@ -341,7 +376,67 @@ def _expected_latest_published_day(product, now: dt.datetime) -> dt.date:
     return (now - dt.timedelta(hours=nominal) - dt.timedelta(days=1)).date()
 
 
-def _clock_checks(spec: QuerySpec, today: dt.date) -> Decision | None:
+_QUESTION_PREFIX: dict[tuple[Variable, Operation], str] = {
+    (Variable.PRECIPITATION, Operation.TOTAL): "Total rainfall",
+    (Variable.PRECIPITATION, Operation.MEAN): "Average rainfall",
+    (Variable.PRECIPITATION, Operation.MAX): "Maximum rainfall",
+    (Variable.PRECIPITATION, Operation.MIN): "Minimum rainfall",
+    (Variable.PRECIPITATION, Operation.TIMESERIES): "Daily rainfall",
+    (Variable.PRECIPITATION, Operation.ANOMALY): "Rainfall",
+    (Variable.TEMPERATURE_MEAN, Operation.MEAN): "Average temperature",
+    (Variable.TEMPERATURE_MEAN, Operation.TIMESERIES): "Daily temperature",
+    (Variable.TEMPERATURE_MEAN, Operation.ANOMALY): "Temperature",
+    (Variable.TEMPERATURE_MAX, Operation.MAX): "Maximum temperature",
+    (Variable.TEMPERATURE_MIN, Operation.MIN): "Minimum temperature",
+}
+
+
+def _question_for_period(spec: QuerySpec, end: dt.date, today: dt.date) -> str | None:
+    """A question asking ``spec`` up to ``end`` instead, or ``None``.
+
+    Written from a fixed template and then parsed back: it is offered only if
+    the parser reads it as exactly ``spec`` with the shorter period - so the
+    one click a user makes asks what the message says it asks.
+    """
+    prefix = _QUESTION_PREFIX.get((spec.variable, spec.operation))
+    if prefix is None:
+        return None
+    suffix = ""
+    if spec.operation is Operation.ANOMALY:
+        baseline = spec.baseline
+        if baseline is None or baseline.kind is BaselineKind.EXPLICIT:
+            return None
+        suffix = (
+            " compared with normal"
+            if baseline.kind is BaselineKind.REFERENCE
+            else f" compared with the previous {baseline.n_years} years"
+        )
+    question = (
+        f"{prefix} in {spec.region.name} from {spec.period.start.isoformat()} to "
+        f"{end.isoformat()}{suffix}"
+    )
+    parsed = parse_question(question, today=today)
+    if not parsed.ok or parsed.compare_period is not None:
+        return None
+    try:
+        got = parsed.query.to_spec()
+        want = spec.model_copy(update={"period": Period(start=spec.period.start, end=end)})
+    except SpecError:
+        return None
+    same = (
+        got.variable is want.variable
+        and got.operation is want.operation
+        and got.region.name.lower() == want.region.name.lower()
+        and got.region.type is want.region.type
+        and got.period == want.period
+        and got.baseline == want.baseline
+    )
+    return question if same else None
+
+
+def _clock_checks(
+    spec: QuerySpec, today: dt.date, *, offer_partial: bool = True
+) -> Decision | None:
     """Future-dated and not-yet-published periods. Neither is in ``check_spec``
     by design (its docstring: a spec valid today must stay valid tomorrow)."""
     if spec.period.start > today:
@@ -356,6 +451,20 @@ def _clock_checks(spec: QuerySpec, today: dt.date) -> Decision | None:
     product = spec.product()
     now = dt.datetime.combine(today, dt.time(23, 59, 59))
     expected_latest = _expected_latest_published_day(product, now)
+    if spec.period.start <= expected_latest < spec.period.end:
+        latency = product.latency
+        hours = latency.nominal_hours or latency.alert_after_hours
+        so_far = f"{spec.period.start.isoformat()} to {expected_latest.isoformat()}"
+        decision = _refuse(
+            CODE_PERIOD_NOT_COMPLETE,
+            f"the period runs to {spec.period.end.isoformat()}, but {product.short_name} is "
+            f"published about {hours:.0f} hours after each day, so the newest day expected to "
+            f"exist today is {expected_latest.isoformat()}. A figure for {so_far} is not a "
+            "figure for the whole period, so it is not shown under the whole period's name",
+            f"ask about {so_far}, the part of the period that has data",
+        )
+        suggestion = _question_for_period(spec, expected_latest, today) if offer_partial else None
+        return dataclasses.replace(decision, suggested_question=suggestion)
     if spec.period.end > expected_latest:
         latency = product.latency
         hours = latency.nominal_hours or latency.alert_after_hours
@@ -400,6 +509,7 @@ def decide(question: str, today: dt.date | None = None) -> Decision:
             CODE_RUN_POLICY_UNSUPPORTED,
             CODE_REGION_NOT_FOUND,
             CODE_DATE_NOT_FOUND,
+            CODE_COMPARISON_NOT_UNDERSTOOD,
         ):
             return _on_spec_codes(parsed.codes, _clean_spec_message(message))
         return _on_parser_failure(code, message, question.lower())
@@ -423,15 +533,39 @@ def decide(question: str, today: dt.date | None = None) -> Decision:
             )
         return _on_spec_codes(codes, error.problems[0].message if error.problems else str(error))
 
-    clock_refusal = _clock_checks(spec, today)
+    compare = parsed.compare_period
+    clock_refusal = _clock_checks(spec, today, offer_partial=compare is None)
     if clock_refusal is not None:
         return clock_refusal
+
+    compare_period: Period | None = None
+    if compare is not None:
+        # The other period is checked exactly as the first was: the record,
+        # the clock. A comparison is only as answerable as its weaker side.
+        compare_period = Period(start=compare[0], end=compare[1])
+        try:
+            # parse_spec, not model_copy: a copy is not re-validated, and the
+            # record checks (before_record_start, ...) must run on this period
+            # too - found when "2025 compared to 1990" was allowed.
+            other = parse_spec({**spec.model_dump(), "period": compare_period})
+        except SpecError as error:
+            return _on_spec_codes(
+                error.codes, error.problems[0].message if error.problems else str(error)
+            )
+        other_refusal = _clock_checks(other, today, offer_partial=False)
+        if other_refusal is not None:
+            return dataclasses.replace(
+                other_refusal,
+                message=f"the period compared with ({compare_period.label}): {other_refusal.message}",
+            )
 
     resolution = resolve_region(spec.region)
     if resolution.status is Status.RESOLVED:
         region = resolution.region
         assert region is not None
-        return Decision(Outcome.ALLOW, spec=spec, caveat_codes=region.caveats)
+        return Decision(
+            Outcome.ALLOW, spec=spec, caveat_codes=region.caveats, compare_period=compare_period
+        )
 
     if resolution.status is Status.AMBIGUOUS:
         assert resolution.clarification is not None
@@ -449,6 +583,7 @@ def decide(question: str, today: dt.date | None = None) -> Decision:
             # did, and risking a different spec if the clock or the parser's
             # rules changed between the interrupt and the resume.
             spec=spec,
+            compare_period=compare_period,
         )
 
     if resolution.code == "sub_grid_scale":
@@ -512,7 +647,9 @@ def decide(question: str, today: dt.date | None = None) -> Decision:
     return _refuse(resolution.code or CODE_REGION_NOT_FOUND, message, alternative)
 
 
-def resume_clarified(spec: QuerySpec, chosen_region: Region) -> Decision:
+def resume_clarified(
+    spec: QuerySpec, chosen_region: Region, *, compare_period: Period | None = None
+) -> Decision:
     """Re-decide ``spec`` with its ambiguous region replaced by one the user picked.
 
     Exists for P3-09's orchestration layer: a :data:`Outcome.CLARIFY` decision
@@ -557,7 +694,12 @@ def resume_clarified(spec: QuerySpec, chosen_region: Region) -> Decision:
     if resolution.status is Status.RESOLVED:
         region = resolution.region
         assert region is not None
-        return Decision(Outcome.ALLOW, spec=new_spec, caveat_codes=region.caveats)
+        return Decision(
+            Outcome.ALLOW,
+            spec=new_spec,
+            caveat_codes=region.caveats,
+            compare_period=compare_period,
+        )
     if resolution.status is Status.AMBIGUOUS:
         assert resolution.clarification is not None
         return Decision(

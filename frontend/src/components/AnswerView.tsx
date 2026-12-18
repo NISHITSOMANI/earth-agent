@@ -108,6 +108,14 @@ export function AnswerView({
           kind={variable === "precipitation" ? "bars" : "line"}
         />
       ) : null}
+      {answer.compare_chart_data && answer.compare_chart_data.length > 0 ? (
+        <SeriesChart
+          title={`Daily ${variableName}, ${place} (${answer.chart_meta.compare_period_label ?? "compared period"})`}
+          points={answer.compare_chart_data}
+          units={units}
+          kind={variable === "precipitation" ? "bars" : "line"}
+        />
+      ) : null}
       <DailyTable answer={answer} units={units} />
       <ResultTable answer={answer} />
 
