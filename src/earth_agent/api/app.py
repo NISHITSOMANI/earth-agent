@@ -35,8 +35,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from earth_agent import __version__
 from earth_agent.agent.service import AgentRunner, open_checkpointer, store_present
+from earth_agent.api import auth
+from earth_agent.api.auth import CurrentUser, User
+from earth_agent.api.db import Database
 from earth_agent.api.errors import ApiError, install_error_handling
 from earth_agent.api.jobs import InMemoryJobStore, JobConflict, JobService, RunnerLike
+from earth_agent.api.security import install_request_guards
 from earth_agent.api.settings import ApiSettings
 
 __all__ = ["create_app"]
@@ -94,9 +98,11 @@ def _jobs(request: Request) -> JobService:
     return request.app.state.jobs
 
 
-def _job_or_404(request: Request, job_id: str):
+def _job_or_404(request: Request, job_id: str, user: User):
     job = _jobs(request).get(job_id)
-    if job is None:
+    # Someone else's job is "not found", never "forbidden": a different answer
+    # would confirm that the id exists.
+    if job is None or job.owner_id != user.id:
         raise ApiError(404, "job_not_found", "no job with this id exists (or it has expired)")
     return job
 
@@ -132,7 +138,7 @@ def _accepted(request: Request, job) -> JSONResponse:
 
 
 @router.post("/jobs", status_code=202)
-def submit_job(request: Request, body: AskRequest) -> JSONResponse:
+def submit_job(request: Request, body: AskRequest, user: CurrentUser) -> JSONResponse:
     settings: ApiSettings = request.app.state.settings
     question = body.question.strip()
     if not question:
@@ -148,18 +154,20 @@ def submit_job(request: Request, body: AskRequest) -> JSONResponse:
         raise ApiError(
             422, "question_invalid_characters", "the question contains control characters"
         )
-    job = _jobs(request).submit(question)
+    job = _jobs(request).submit(question, owner_id=user.id)
     return _accepted(request, job)
 
 
 @router.get("/jobs/{job_id}", name="get_job")
-def get_job(request: Request, job_id: str) -> dict[str, Any]:
-    return _job_or_404(request, job_id).to_json()
+def get_job(request: Request, job_id: str, user: CurrentUser) -> dict[str, Any]:
+    return _job_or_404(request, job_id, user).to_json()
 
 
 @router.post("/jobs/{job_id}/clarify", status_code=202)
-def clarify_job(request: Request, job_id: str, body: ClarifyRequest) -> JSONResponse:
-    _job_or_404(request, job_id)
+def clarify_job(
+    request: Request, job_id: str, body: ClarifyRequest, user: CurrentUser
+) -> JSONResponse:
+    _job_or_404(request, job_id, user)
     try:
         job = _jobs(request).clarify(job_id, body.choice)
     except KeyError:
@@ -213,15 +221,21 @@ def create_app(
     )
     app.state.settings = settings
     app.state.jobs = jobs
+    app.state.db = Database(settings.database_url)
     app.state.started_at = dt.datetime.now(dt.UTC)
 
+    # Guards first, so the request-id middleware (added second) is outermost and
+    # every response - a guard's rejection included - carries a request id.
+    install_request_guards(app, settings)
     install_error_handling(app)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
+        allow_credentials=True,
         expose_headers=["X-Request-ID", "Location"],
     )
     app.include_router(router, prefix="/api")
+    app.include_router(auth.router, prefix="/api")
     return app

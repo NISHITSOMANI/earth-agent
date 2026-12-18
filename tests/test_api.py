@@ -61,12 +61,22 @@ class ScriptedRunner:
         return self.result
 
 
-def _client(mode: str = "inline", runner=None, **settings) -> TestClient:
+def _client(mode: str = "inline", runner=None, *, signed_in: bool = True, **settings) -> TestClient:
+    """A client on a fresh in-memory database, signed in as a new user by default -
+    every job belongs to an account since P4-02."""
+    settings.setdefault("database_url", "sqlite://")
     app = create_app(
         ApiSettings(job_execution=mode, environment="test", **settings),
         runner_factory=(lambda: runner) if runner is not None else None,
     )
-    return TestClient(app, raise_server_exceptions=False)
+    client = TestClient(app, raise_server_exceptions=False)
+    if signed_in:
+        response = client.post(
+            "/api/auth/signup",
+            json={"email": "tester@example.org", "password": "a long enough passphrase"},
+        )
+        assert response.status_code == 201, response.text
+    return client
 
 
 def _wait(client: TestClient, job: dict, timeout: float = 30.0) -> dict:
@@ -170,7 +180,9 @@ class TestErrorFormat:
         self._assert_error(response, 422, "question_invalid_characters")
 
     def test_an_unexpected_route_fault_is_internal_error_without_leaking_its_text(self) -> None:
-        app = create_app(ApiSettings(job_execution="inline", environment="test"))
+        app = create_app(
+            ApiSettings(job_execution="inline", environment="test", database_url="sqlite://")
+        )
 
         @app.get("/api/boom")
         def _boom():

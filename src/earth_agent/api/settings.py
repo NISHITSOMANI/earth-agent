@@ -18,6 +18,8 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from earth_agent.paths import REPO_ROOT
+
 __all__ = ["ApiSettings"]
 
 
@@ -54,3 +56,17 @@ class ApiSettings(BaseSettings):
     #: from the same origin as the API, so this matters only for local
     #: development (the Vite dev server).
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+
+    # --- Storage and accounts (P4-02, P4-04) ------------------------------------------
+    #: SQLAlchemy URL. SQLite for local development and tests; on staging, the
+    #: Neon Postgres URL (``postgresql://...`` is accepted as given). A secret
+    #: in any real deployment - set it in the host's environment, never here.
+    database_url: str = Field(
+        default_factory=lambda: f"sqlite:///{(REPO_ROOT / '.cache' / 'api.sqlite3').as_posix()}"
+    )
+
+    @property
+    def cookie_secure(self) -> bool:
+        """Session cookies are HTTPS-only everywhere except local development and tests,
+        which run over plain http://localhost."""
+        return self.environment in ("staging", "production")

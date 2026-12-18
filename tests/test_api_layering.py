@@ -9,6 +9,7 @@ see. So the API package may import, from ``earth_agent``, only:
 
 * its own modules (``earth_agent.api.*``),
 * the agent layer's public facade, :mod:`earth_agent.agent.service`,
+* :mod:`earth_agent.paths` (where the repository is - for default file locations),
 * the package version.
 
 Checked over every import in every API module, function-level imports
@@ -24,7 +25,9 @@ from pathlib import Path
 
 API = Path(__file__).resolve().parent.parent / "src" / "earth_agent" / "api"
 
-_ALLOWED = ("earth_agent.api", "earth_agent.agent.service")
+#: ``earth_agent.paths`` is repository-layout discovery with no dependencies -
+#: no numbers can come from it.
+_ALLOWED = ("earth_agent.api", "earth_agent.agent.service", "earth_agent.paths")
 
 
 def _earth_agent_imports(path: Path) -> list[str]:

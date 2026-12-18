@@ -128,6 +128,9 @@ class Job:
     error: dict[str, str] | None = None
     #: 1 for the first turn; +1 for each clarification resumed.
     turns: int = 1
+    #: The account that submitted it (P4-02). Not part of :meth:`to_json`: a
+    #: client only ever sees its own jobs, so the field would say nothing.
+    owner_id: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -235,7 +238,7 @@ class JobService:
     def get(self, job_id: str) -> Job | None:
         return self._store.get(job_id)
 
-    def submit(self, question: str) -> Job:
+    def submit(self, question: str, *, owner_id: str | None = None) -> Job:
         now = _utcnow()
         job = Job(
             id=secrets.token_urlsafe(16),
@@ -244,6 +247,7 @@ class JobService:
             status=JobStatus.QUEUED,
             created_at=now,
             updated_at=now,
+            owner_id=owner_id,
         )
         self._store.create(job)
         today = job.today
