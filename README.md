@@ -106,9 +106,37 @@ curl -s -X POST localhost:8000/api/jobs -H 'Content-Type: application/json' \
 curl -s localhost:8000/api/jobs/<id>        # poll until status is no longer queued/running
 ```
 
+Run the web app against it (proxied, so the browser sees one origin as in production):
+
+```bash
+cd frontend && npm ci && npm run dev      # http://localhost:5173
+```
+
 Interactive API docs are at `/api/docs`. Settings are environment variables prefixed `EARTH_AGENT_API_`
 (see [`src/earth_agent/api/settings.py`](src/earth_agent/api/settings.py)); the job model is described in
 [ADR 0031](docs/decisions/0031-api-job-model-and-the-one-door-into-the-agent.md).
+
+### Deploying a staging preview (Vercel Hobby + Neon)
+
+The configuration is in the repository (`vercel.json`, `.vercelignore`, `api/index.py`, `requirements.txt`).
+The derived store is uploaded from your working copy, since `data/` is never committed. Only the two served
+products' Parquet is uploaded; no boundary geometry is (ADR 0012).
+
+1. `vercel login` once (interactive, in a browser).
+2. Create a free Neon project and copy its **pooled** connection string.
+3. Set these environment variables in the Vercel project (Settings → Environment Variables):
+
+   | Variable | Value |
+   |---|---|
+   | `EARTH_AGENT_API_ENVIRONMENT` | `staging` |
+   | `EARTH_AGENT_API_JOB_EXECUTION` | `inline` (serverless: see ADR 0031) |
+   | `EARTH_AGENT_API_DATABASE_URL` | the Neon URL |
+   | `EARTH_AGENT_API_CHECKPOINT_URL` | the same Neon URL |
+   | `EARTH_AGENT_API_SECRET_KEY` | a long random string (`python -c "import secrets; print(secrets.token_urlsafe(48))"`) |
+   | `EARTH_AGENT_API_TRUST_PROXY_HEADERS` | `true` |
+   | `EARTH_AGENT_API_CORS_ORIGINS` | `[]` |
+
+4. `vercel deploy` (a preview, protected by Vercel Authentication by default), then open `/status`.
 
 ## Project tracking
 
