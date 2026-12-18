@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { Badge, Button, Card, Notice, Spinner } from "../components/ui";
+import { IconRefresh } from "../components/icons";
+import { Badge, Button, Card, Notice, PageHeader, Spinner } from "../components/ui";
 import { api, ApiError, type ProductFreshness, type ServiceStatus } from "../lib/api";
 
 const TONE: Record<ProductFreshness["status"], "ok" | "warn" | "stop" | "info"> = {
@@ -47,8 +48,16 @@ export function StatusPage() {
   }, [load]);
 
   return (
-    <section>
-      <h1>Service status</h1>
+    <section className="status-page">
+      <PageHeader
+        title="Service status"
+        description="Whether the service is up, how quickly it answered, and how current the NASA data it holds is."
+        actions={
+          <Button variant="secondary" onClick={() => void load()} disabled={loading}>
+            <IconRefresh size={18} /> Check again
+          </Button>
+        }
+      />
       {loading && !status ? <Spinner label="Checking the server (it may be waking up)…" /> : null}
       {error ? (
         <Notice tone="stop" role="alert">
@@ -93,9 +102,6 @@ export function StatusPage() {
                 </tr>
               </tbody>
             </table>
-            <Button variant="secondary" onClick={() => void load()} disabled={loading}>
-              Check again
-            </Button>
           </Card>
           <Card aria-label="Data freshness">
             <h2>How current the data is</h2>
@@ -121,7 +127,7 @@ export function StatusPage() {
                 ))}
               </tbody>
             </table>
-            <ul className="muted">
+            <ul className="muted status-notes">
               {status.data.map((product) => (
                 <li key={product.product}>
                   {product.product}: {product.message}

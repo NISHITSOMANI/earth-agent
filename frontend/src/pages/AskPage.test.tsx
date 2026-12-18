@@ -8,7 +8,10 @@ import { ANSWER, fakeApi, job, renderAt, result, signedIn, signedOut, steps } fr
 afterEach(() => vi.unstubAllGlobals());
 
 async function askQuestion(text = "How much rain fell in Surat district during the 2023 monsoon?") {
-  await userEvent.type(await screen.findByLabelText("Your question"), text);
+  // Pasted, not typed key by key: typing 60-odd characters ran close to the
+  // 5 s test timeout on a busy machine, and what is under test is the ask.
+  await userEvent.click(await screen.findByLabelText("Your question"));
+  await userEvent.paste(text);
   await userEvent.click(screen.getByRole("button", { name: "Ask" }));
 }
 

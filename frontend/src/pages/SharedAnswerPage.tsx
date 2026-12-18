@@ -46,8 +46,11 @@ export function SharedAnswerPage() {
   const url = `${window.location.origin}/a/${slug}`;
   return (
     <article>
-      <p className="muted">Shared answer · asked {formatDate(shared.created_at)} · read-only</p>
-      <h1>{shared.question}</h1>
+      <p className="breadcrumb">
+        <span className="eyebrow-pill eyebrow">Shared answer</span>
+        <span>Asked {formatDate(shared.created_at)} · read-only</span>
+      </p>
+      <h1 className="answer-title">{shared.question}</h1>
       <Card>
         {answer ? (
           <AnswerView

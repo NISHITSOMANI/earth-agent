@@ -48,10 +48,12 @@ export function AnswerPage() {
   };
   return (
     <article>
-      <p className="muted">
-        <Link to="/history">Your answers</Link> · asked {new Date(stored.created_at).toLocaleString()}
-      </p>
-      <h1>{stored.question}</h1>
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <Link to="/history">Your answers</Link>
+        <span aria-hidden="true">/</span>
+        <span>Asked {new Date(stored.created_at).toLocaleString()}</span>
+      </nav>
+      <h1 className="answer-title">{stored.question}</h1>
       <Card>
         {stored.status === "needs_clarification" ? (
           <p className="muted">This question stopped to ask which place you meant.</p>

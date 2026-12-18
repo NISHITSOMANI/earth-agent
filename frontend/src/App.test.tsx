@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
@@ -16,11 +17,38 @@ describe("app shell (P4-05)", () => {
     expect(screen.getByText(/never by a language model/)).toBeInTheDocument();
   });
 
-  it("shows History and Sign out once signed in", async () => {
+  it("shows History and an account menu with Sign out once signed in", async () => {
     fakeApi((_method, url) => (url === "/api/auth/me" ? signedIn : undefined));
     renderAt("/status", <App />);
-    expect(await screen.findByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    const account = await screen.findByRole("button", { name: "Account menu" });
     expect(screen.getByRole("link", { name: "History" })).toBeInTheDocument();
+    expect(account).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(account);
+    expect(account).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Your answers" })).toBeInTheDocument();
+  });
+
+  it("drives the account menu from the keyboard", async () => {
+    fakeApi((_method, url) => (url === "/api/auth/me" ? signedIn : undefined));
+    renderAt("/status", <App />);
+    const account = await screen.findByRole("button", { name: "Account menu" });
+    account.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Ask a question" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Your answers" })).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(account).toHaveFocus();
+  });
+
+  it("sends the other names for the sign-in pages to the real ones", async () => {
+    fakeApi((_method, url) => (url === "/api/auth/me" ? signedOut : undefined));
+    renderAt("/signin", <App />);
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("routes an unknown path to a not-found page", async () => {

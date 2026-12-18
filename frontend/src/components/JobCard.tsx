@@ -12,16 +12,14 @@ export function JobCard({ initial, onSettled, onAsk }: { initial: Job; onSettled
   const active = isActive(job);
 
   return (
-    <Card as="article" aria-label={`Question: ${job.question}`}>
+    <Card as="article" aria-label={`Question: ${job.question}`} className="job-card">
       <p className="question">
-        <span className="muted">You asked</span>
-        <br />
+        <span className="question-label">You asked</span>
         <strong>{job.question}</strong>
         {job.result?.rewritten_question ? (
-          <>
-            <br />
+          <span className="question-rewrite">
             <span className="muted">Answered as (you confirmed):</span> {job.result.rewritten_question}
-          </>
+          </span>
         ) : null}
       </p>
       <Steps steps={job.steps} active={active} />
@@ -44,7 +42,6 @@ export function JobCard({ initial, onSettled, onAsk }: { initial: Job; onSettled
     </Card>
   );
 }
-
 
 /** Calls ``onSettled`` once each time the job goes from active to at rest. */
 function SettledEffect({ active, onSettled }: { active: boolean; onSettled?: () => void }) {

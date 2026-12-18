@@ -22,11 +22,43 @@ describe("sign-up and sign-in (P4-02's UI)", () => {
     await userEvent.type(await screen.findByLabelText("Email"), "tester@example.org");
     await userEvent.type(screen.getByLabelText("Password"), "a long passphrase");
     await userEvent.click(screen.getByRole("button", { name: "Create account" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Account menu" })).toBeInTheDocument());
     expect(calls.find((c) => c.url === "/api/auth/signup")?.body).toEqual({
       email: "tester@example.org",
       password: "a long passphrase",
     });
+  });
+
+  it("shows and hides the password", async () => {
+    fakeApi((_method, url) => (url === "/api/auth/me" ? signedOut : undefined));
+    renderAt("/login", <App />);
+    const password = await screen.findByLabelText("Password");
+    expect(password).toHaveAttribute("type", "password");
+    await userEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    await userEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+  });
+
+  it("signs out on its own page: asks first, then says so", async () => {
+    let signedOutNow = false;
+    const { calls } = fakeApi((method, url) => {
+      if (url === "/api/auth/me") return signedOutNow ? signedOut : signedIn;
+      if (method === "POST" && url === "/api/auth/logout") {
+        signedOutNow = true;
+        return { status: 204, body: null };
+      }
+      return undefined;
+    });
+    renderAt("/status", <App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Account menu" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign out?" })).toBeInTheDocument();
+    expect(calls.some((c) => c.url === "/api/auth/logout")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "You're signed out" })).toBeInTheDocument();
+    expect(calls.some((c) => c.url === "/api/auth/logout")).toBe(true);
+    expect(screen.getByRole("link", { name: "Sign in again" })).toHaveAttribute("href", "/login");
   });
 
   it("shows the server's own message when sign-in fails", async () => {
