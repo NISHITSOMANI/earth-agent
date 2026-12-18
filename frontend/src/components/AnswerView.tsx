@@ -1,5 +1,6 @@
 import type { Answer } from "../lib/api";
 import { AnomalyChart, SeriesChart, unitLabel } from "./Charts";
+import { ResultTable } from "./ResultTable";
 import { Badge } from "./ui";
 
 const CONFIDENCE_TONE: Record<string, "ok" | "warn" | "stop"> = { high: "ok", medium: "warn", low: "stop" };
@@ -89,6 +90,7 @@ export function AnswerView({ answer }: { answer: Answer; answerId: string | null
         />
       ) : null}
       <DailyTable answer={answer} units={units} />
+      <ResultTable answer={answer} />
 
       {answer.caveats.length > 0 ? (
         <section aria-label="Caveats">

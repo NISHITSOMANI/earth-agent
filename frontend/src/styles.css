@@ -362,6 +362,10 @@ code, pre {
   line-height: 1.6;
 }
 
+.result-table th { width: 40%; }
+.num-left { font-variant-numeric: tabular-nums; }
+.map-note { font-size: 0.85rem; }
+
 .examples {
   padding-left: var(--space-4);
 }

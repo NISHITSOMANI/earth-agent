@@ -66,7 +66,8 @@ describe("charts (P4-08)", () => {
     const { rerender } = render(<AnswerView answer={ANSWER} answerId="a" />);
     expect(screen.queryByText(/against each baseline year/)).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Daily rainfall, Surat, Gujarat/ })).toBeInTheDocument();
-    const rows = screen.getAllByRole("row");
+    const dailyTable = screen.getAllByRole("table")[0]!;
+    const rows = within(dailyTable).getAllByRole("row");
     expect(rows.map((row) => row.textContent)).toEqual(["Date (UTC day)Value (mm)", "2023-06-010.5", "2023-06-0212.25", "2023-06-03no data"]);
     rerender(<AnswerView answer={anomaly} answerId="a" />);
     expect(screen.getByText(/against each baseline year/)).toBeInTheDocument();
