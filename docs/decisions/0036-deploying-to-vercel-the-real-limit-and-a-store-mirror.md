@@ -83,5 +83,9 @@ what it published so the nightly run doesn't depend on reading the manifest back
   G03 (11 yearly files fetched cold) in 9.6 s.
 - **The nightly job must also publish**, or the deployed data freezes at the last manual publish. That
   means `tools/update.py` then `tools/publish_store.py --apply`, a change to the owner's scheduled task.
+  Done 2026-12-18 with the owner's approval: `EarthAgentNightlyUpdate` runs the publish after the
+  update whether or not the update succeeded. That is safe because a failed update leaves the store
+  exactly as consistent as before, and the publish uploads only files whose hash changed. It also
+  means one failing product does not freeze the other. Both steps write to the same nightly log.
 - The release makes the derived statistics publicly downloadable. That was intended, and fits a
   provenance-first product, but it is now true.
