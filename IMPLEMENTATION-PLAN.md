@@ -296,7 +296,7 @@ Task line format (used by the issue script):
 - [x] **P4-07** | web | ~~Map view (district shading)~~ **CUT to table + chart** | 3d | P4-06 | Cut per §8 item 4, chosen by the owner 2026-12-18: [ADR 0012](docs/decisions/0012-boundary-licence-and-what-may-be-published.md) found a published map of India is the regulated act and LGD_Districts cannot back one until Survey of India answers in writing. The result is shown as a table beside the chart; no boundary geometry is deployed at all
 - [x] **P4-08** | web | Charts: time series and anomaly | 2d | P4-06 | Charts render from the API payload; accessible colors and labels
 - [x] **P4-09** | web | Provenance panel: dataset, version, DOI, run type, cut-off, citation copy, notebook download | 2d | P4-06, P2-09 | All U2 fields visible; copy-citation works
-- [ ] **P4-10** | web | Refusal UX: reason plus suggested alternative questions | 1.5d | P4-06, P3-04 | Each refusal rule shows an understandable message
+- [x] **P4-10** | web | Refusal UX: reason plus suggested alternative questions | 1.5d | P4-06, P3-04 | Each refusal rule shows an understandable message
 - [ ] **P4-11** | web | Shareable answer link with citation footer | 2.5d | P4-04, P4-09 | Link opens a read-only answer page with full provenance
 - [ ] **P4-12** | infra | Free-host cold-start handling: wake-up status, queueing, retry and a status page | 2d | P4-01 | Idle-start request succeeds with a clear "waking up" state
 - [ ] **P4-13** | infra | Deploy the staging environment on the free tiers | 1d | P4-01, P4-05 | Staging URL works end to end with the real derived store
@@ -413,11 +413,11 @@ Record every decision in `docs/decisions/` with date and reason.
 | P1 | 29 | | 13 / 13 | ✅ G1 | Full 1998–2026 history backfilled (both products, independently re-verified end to end, 2026-12-17); +P1-12 (credential-free alternative evaluated, Earthdata kept), +P1-13 (boundary currency) |
 | P2 | 17.5 | | 8 / 8 | ✅ G2 (1 waiver) | Golden tests and verifier passed outright; notebook reproduction waived "in CI" specifically (passes locally, no store in the hosted job). P2-05/06 cut: a district is ~1 MERRA-2 cell |
 | P3 | 20 | | 9 / 9 | ✅ G3 (1 criterion deferred) | Refusal accuracy, number guard, clarify-not-guess and the LangGraph layering boundary all PASSED; ≥90% numeric accuracy formally NOT MET — only one gold item (G01) has an independently-verified value, the rest need P5-01's benchmark by design. +P3-09 LangGraph orchestration (ADR 0010). P3-01/02 cut: already built in P0-07/P2-01 |
-| P4 | 28 | | 8 / 13 | ☐ G4 | **In progress.** P4-01 ([ADR 0031](docs/decisions/0031-api-job-model-and-the-one-door-into-the-agent.md)), P4-02 ([ADR 0032](docs/decisions/0032-authentication-self-built-password-and-server-sessions.md), D-AUTH resolved), P4-04 ([ADR 0033](docs/decisions/0033-answer-storage-is-a-record-not-a-recomputation.md)), P4-03 ([ADR 0034](docs/decisions/0034-quotas-rate-limits-and-the-free-tier-ceiling.md)). CI repaired first (red since 2026-12-15). Order from here: P4-04 before P4-03, since quotas count stored answers |
+| P4 | 28 | | 9 / 13 | ☐ G4 | **In progress.** P4-01 ([ADR 0031](docs/decisions/0031-api-job-model-and-the-one-door-into-the-agent.md)), P4-02 ([ADR 0032](docs/decisions/0032-authentication-self-built-password-and-server-sessions.md), D-AUTH resolved), P4-04 ([ADR 0033](docs/decisions/0033-answer-storage-is-a-record-not-a-recomputation.md)), P4-03 ([ADR 0034](docs/decisions/0034-quotas-rate-limits-and-the-free-tier-ceiling.md)). CI repaired first (red since 2026-12-15). Order from here: P4-04 before P4-03, since quotas count stored answers |
 | P5 | 11.5 | | 0 / 6 | ☐ G5 | |
 | P6 | 9.5 | | 0 / 5 | ☐ G6 | |
 | P7 | 4.5 | | 0 / 5 | ☐ G7 | |
-| **Total** | **129.5** | | **49 / 70** | | **0.5 days of buffer.** Anything added now must displace something |
+| **Total** | **129.5** | | **50 / 70** | | **0.5 days of buffer.** Anything added now must displace something |
 
 ---
 
