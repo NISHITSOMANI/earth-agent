@@ -428,6 +428,53 @@ class TestAnomalyArithmeticIsMutuallyConsistent:
         assert "2 degC above" in answer.prose
 
 
+class TestPercentIsADepartureNotAShare:
+    """Found in P4-06, reading G03's real answer through the web app: the
+    engine's ``percent`` is the departure from normal (100 * absolute /
+    normal), but the prose said "That is 12% of normal" - a deep drought, for
+    a monsoon that was 12% *wetter* than normal (874.7 mm vs 780.82 mm)."""
+
+    def _compose(self, monkeypatch, value: float, normal: float):
+        fake_result = _fake_temperature_anomaly_result()
+        absolute = value - normal
+        fake_anomaly = replace(
+            fake_result.anomaly,
+            value=value,
+            normal=normal,
+            absolute=absolute,
+            units="mm",
+            percent=100.0 * absolute / normal,
+            percent_withheld="",
+        )
+        fake_result = replace(fake_result, value=value, units="mm", anomaly=fake_anomaly)
+        monkeypatch.setattr("earth_agent.agent.compose.analyse", lambda spec: fake_result)
+        answer = compose(Decision(Outcome.ALLOW, spec=fake_result.spec))
+        assert answer.ok, answer.message  # the number guard accepted every figure
+        return answer
+
+    def test_a_wetter_season_is_stated_as_above_normal(self, monkeypatch) -> None:
+        answer = self._compose(monkeypatch, 874.7, 780.82)
+        assert "That is 12% above normal." in answer.prose
+        assert "% of normal" not in answer.prose
+        assert answer.facts["anomaly.percent"] == 12.0  # signed fact unchanged for grading
+        assert answer.facts["anomaly.percent_abs"] == 12.0
+
+    def test_a_drier_season_is_stated_as_below_normal_without_a_negative_share(
+        self, monkeypatch
+    ) -> None:
+        answer = self._compose(monkeypatch, 600.0, 800.0)
+        assert "That is 25% below normal." in answer.prose
+        assert "-25" not in answer.prose
+        assert answer.facts["anomaly.percent"] == -25.0
+
+    def test_no_direction_is_claimed_when_the_difference_rounds_to_zero(self, monkeypatch) -> None:
+        answer = self._compose(monkeypatch, 500.004, 500.0)
+        assert "about equal" in answer.prose
+        assert "above normal" not in answer.prose
+        assert "below normal" not in answer.prose
+        assert "no percentage departure is stated" in answer.prose
+
+
 class TestSilentConfidenceDowngrade:
     """Found by adversarial review: a single-cell region with otherwise
     complete coverage downgraded confidence to MEDIUM with report.caveats

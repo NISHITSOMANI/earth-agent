@@ -257,8 +257,27 @@ def _compose_anomaly(
             f"{anomaly.baseline.label} normal of {normal} {anomaly.units} ({kind})."
         )
     if anomaly.percent is not None:
-        percent = _record(facts, "anomaly.percent", anomaly.reported("percent"))
-        sentence += f" That is {percent}% of normal."
+        # ``anomaly.percent`` is the *departure* from normal
+        # (100 * absolute / normal, engine/anomaly.py), signed: +12 means 12%
+        # above normal. Found in P4-06, reading a real answer through the web
+        # app: this sentence used to say "That is 12% of normal", which reads
+        # as a deep drought for a season that was 12% wetter than normal (and
+        # as a negative share for a drier one). The signed value stays a fact
+        # - the gold harness grades it - but the prose states its magnitude
+        # with a direction, both traceable, and states no direction at all
+        # when the displayed difference above already rounds to zero, so the
+        # two sentences can never disagree.
+        percent_raw = anomaly.reported("percent")
+        _record(facts, "anomaly.percent", percent_raw)
+        if absolute == 0 or percent_raw == 0:
+            sentence += (
+                " The difference rounds to zero at the precision shown, so no percentage "
+                "departure is stated."
+            )
+        else:
+            percent_abs = _record(facts, "anomaly.percent_abs", abs(percent_raw))
+            percent_direction = "above" if percent_raw > 0 else "below"
+            sentence += f" That is {percent_abs}% {percent_direction} normal."
     else:
         sentence += f" A percentage of normal is not given: {anomaly.percent_withheld}."
 
