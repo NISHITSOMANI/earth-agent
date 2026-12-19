@@ -47,7 +47,7 @@ export function ReportView({ report }: { report: Report }) {
       ) : null}
 
       <p className="muted report-note">
-        Written by a local AI model ({report.model}), which chose what to include and wrote the wording. It never saw
+        Written by an AI model ({report.model}), which chose what to include and wrote the wording. It never saw
         the values: the app filled in every number and date from the computed results and checked each one.
         {report.headline_by === "app" ? " The headline is the app's own." : ""}
         {report.sentences_dropped > 0

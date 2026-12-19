@@ -54,13 +54,13 @@ import datetime as dt
 import json
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 import httpx
 
 from earth_agent.agent.compose import Answer, ChartPoint, canonical_fact_text, compose
-from earth_agent.agent.model_http import auth_headers
+from earth_agent.agent.llm import Backend, OllamaBackend, RateLimited
 from earth_agent.agent.refuse import Decision, Outcome
 from earth_agent.engine.spec import BaselineSpec, Operation, QuerySpec, Variable
 
@@ -69,6 +69,7 @@ __all__ = [
     "MIN_EXTRAS",
     "OPTIONS",
     "ReportModel",
+    "backend_report_model",
     "build_report",
     "clean_text",
     "ollama_report_model",
@@ -789,55 +790,25 @@ _WRITE_SCHEMA = {
 }
 
 
-def _ollama_json(
-    base_url: str,
-    model: str,
-    system: str,
-    payload: dict[str, Any],
-    schema: dict[str, Any],
-    *,
-    num_predict: int,
-    timeout_s: float,
-    transport: httpx.BaseTransport | None,
-    api_key: str | None = None,
-) -> dict[str, Any] | None:
-    body = {
-        "model": model,
-        "stream": False,
-        "think": False,
-        "keep_alive": -1,
-        "format": schema,
-        "options": {"temperature": 0, "num_predict": num_predict},
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps(payload, indent=1)},
-        ],
-    }
-    try:
-        # InsecureModelURL is a ValueError: refused like any other failure.
-        headers = auth_headers(base_url, api_key)
-        with httpx.Client(
-            base_url=base_url,
-            timeout=httpx.Timeout(timeout_s, connect=3.0),
-            transport=transport,
-            headers=headers,
-        ) as client:
-            response = client.post("/api/chat", json=body)
-            response.raise_for_status()
-            content = json.loads(response.json()["message"]["content"])
-    except (httpx.HTTPError, KeyError, TypeError, ValueError):
-        return None
-    return content if isinstance(content, dict) else None
+@dataclass
+class _BackendReportModel:
+    """A :class:`ReportModel` on any :class:`~earth_agent.agent.llm.Backend` or chain."""
 
+    backend: Backend
 
-@dataclass(frozen=True, slots=True)
-class _OllamaReportModel:
-    base_url: str
-    model: str
-    timeout_s: float
-    transport: httpx.BaseTransport | None = None
-    name: str = field(default="")
-    api_key: str | None = field(default=None, repr=False)
+    @property
+    def name(self) -> str:
+        # For a chain, the backend that wrote the last reply - so the report
+        # names the model that actually wrote it.
+        return self.backend.name
+
+    def _ask(self, system: str, payload: dict[str, Any], schema: dict[str, Any], tokens: int):
+        try:
+            return self.backend.chat_json(
+                system, json.dumps(payload, indent=1), schema, max_tokens=tokens
+            )
+        except RateLimited:
+            return None
 
     def plan(self, brief: dict[str, Any]) -> list[str] | None:
         names = [option["name"] for option in brief["options"]]
@@ -848,16 +819,8 @@ class _OllamaReportModel:
             },
             "required": ["analyses"],
         }
-        reply = _ollama_json(
-            self.base_url,
-            self.model,
-            PLAN_PROMPT.format(min_extras=MIN_EXTRAS, max_extras=MAX_EXTRAS),
-            brief,
-            schema,
-            num_predict=60,
-            timeout_s=self.timeout_s,
-            transport=self.transport,
-            api_key=self.api_key,
+        reply = self._ask(
+            PLAN_PROMPT.format(min_extras=MIN_EXTRAS, max_extras=MAX_EXTRAS), brief, schema, 60
         )
         chosen = (reply or {}).get("analyses")
         return (
@@ -865,17 +828,12 @@ class _OllamaReportModel:
         )
 
     def write(self, brief: dict[str, Any]) -> dict[str, Any] | None:
-        return _ollama_json(
-            self.base_url,
-            self.model,
-            WRITE_PROMPT,
-            brief,
-            _WRITE_SCHEMA,
-            num_predict=450,
-            timeout_s=self.timeout_s,
-            transport=self.transport,
-            api_key=self.api_key,
-        )
+        return self._ask(WRITE_PROMPT, brief, _WRITE_SCHEMA, 450)
+
+
+def backend_report_model(backend: Backend) -> ReportModel:
+    """A :class:`ReportModel` asking ``backend``: one model, or a chain (ADR 0042)."""
+    return _BackendReportModel(backend)
 
 
 def ollama_report_model(
@@ -886,9 +844,11 @@ def ollama_report_model(
     transport: httpx.BaseTransport | None = None,
     api_key: str | None = None,
 ) -> ReportModel:
-    """A :class:`ReportModel` backed by an Ollama server (ADR 0007's runtime settings):
+    """A :class:`ReportModel` backed by one Ollama server (ADR 0007's runtime settings):
     the local one, or the project's own remote one with its token (ADR 0041)."""
-    return _OllamaReportModel(base_url, model, timeout_s, transport, name=model, api_key=api_key)
+    return _BackendReportModel(
+        OllamaBackend(base_url, model, timeout_s=timeout_s, api_key=api_key, transport=transport)
+    )
 
 
 # --- the entry point -------------------------------------------------------------------------

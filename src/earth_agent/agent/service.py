@@ -71,9 +71,9 @@ class StepInfo:
 #: four labels here would report progress nothing actually measured.
 STEPS: tuple[StepInfo, ...] = (
     StepInfo("decide", "Reading the question and checking it can be answered"),
-    StepInfo("rewrite", "Rewording an unclear question with the local AI model"),
+    StepInfo("rewrite", "Rewording an unclear question with an AI model"),
     StepInfo("compose", "Computing from NASA data, verifying it, and checking every number"),
-    StepInfo("report", "Writing a report with the local AI model (the app fills in every number)"),
+    StepInfo("report", "Writing a report with an AI model (the app fills in every number)"),
 )
 
 StepCallback = Callable[[str, str], None]
@@ -286,55 +286,89 @@ def _ignore(_step: str, _state: str) -> None:
     return None
 
 
-def default_rewriter() -> Callable[[str], str | None] | None:
-    """The rewriter this machine is configured for, or ``None`` (ADR 0037).
+def _secret(value: Any) -> str | None:
+    return value.get_secret_value() if value is not None else None
 
-    Set ``EARTH_AGENT_REWRITE_MODEL`` (an Ollama model tag) to turn it on;
-    ``EARTH_AGENT_OLLAMA_BASE_URL`` says where Ollama listens. Unset - the
-    default, and every serverless host, where no local model can run - the
-    graph has no rewrite step at all.
+
+def _backends(settings: Any, ollama_model: str | None, ollama_timeout: float) -> list[Any]:
+    """The configured model backends for one step, in ``llm_order`` (ADR 0042)."""
+    from earth_agent.agent.llm import OllamaBackend, OpenAICompatBackend
+
+    backends: list[Any] = []
+    for name in (part.strip().lower() for part in settings.llm_order.split(",")):
+        if name == "gemini" and _secret(settings.gemini_api_key):
+            backends.append(
+                OpenAICompatBackend(
+                    "Gemini",
+                    settings.gemini_base_url,
+                    settings.gemini_model,
+                    _secret(settings.gemini_api_key),
+                    timeout_s=settings.llm_timeout_seconds,
+                )
+            )
+        elif name == "groq" and _secret(settings.groq_api_key):
+            # GPT-OSS is a reasoning model: low effort keeps it fast, and the
+            # reasoning is not part of the reply this code reads.
+            extra = {"reasoning_effort": "low"} if "gpt-oss" in settings.groq_model else {}
+            backends.append(
+                OpenAICompatBackend(
+                    "Groq",
+                    settings.groq_base_url,
+                    settings.groq_model,
+                    _secret(settings.groq_api_key),
+                    timeout_s=settings.llm_timeout_seconds,
+                    extra=extra,
+                )
+            )
+        elif name == "ollama" and ollama_model:
+            backends.append(
+                OllamaBackend(
+                    settings.ollama_base_url,
+                    ollama_model,
+                    timeout_s=ollama_timeout,
+                    api_key=_secret(settings.ollama_api_key),
+                )
+            )
+    return backends
+
+
+def default_rewriter() -> Callable[[str], str | None] | None:
+    """The question rewriter this deployment is configured for, or ``None`` (ADR 0037, 0042).
+
+    Built from ``llm_order``: the free Gemini and Groq tiers when their keys
+    are set, then a local or self-hosted Ollama when ``EARTH_AGENT_REWRITE_MODEL``
+    is. Nothing configured - or ``EARTH_AGENT_AI_REWRITE=false`` - and the graph
+    has no rewrite step at all.
     """
     from earth_agent.config import get_settings
 
     settings = get_settings()
-    if not settings.rewrite_model:
+    backends = _backends(settings, settings.rewrite_model, settings.rewrite_timeout_seconds)
+    if not settings.ai_rewrite or not backends:
         return None
-    from earth_agent.agent.rewrite import ollama_rewriter
+    from earth_agent.agent.llm import Chain
+    from earth_agent.agent.rewrite import backend_rewriter
 
-    return ollama_rewriter(
-        settings.ollama_base_url,
-        settings.rewrite_model,
-        timeout_s=settings.rewrite_timeout_seconds,
-        api_key=_model_key(settings),
-    )
+    return backend_rewriter(Chain(backends))
 
 
 def default_reporter() -> Any:
-    """The report model this machine is configured for, or ``None`` (ADR 0038).
+    """The report model this deployment is configured for, or ``None`` (ADR 0038, 0042).
 
-    Set ``EARTH_AGENT_REPORT_MODEL`` (an Ollama model tag) to turn it on.
-    Unset - the default, and every serverless host - an answer has no AI
-    report, only the composed answer it always had.
+    The same chain as :func:`default_rewriter`, with ``EARTH_AGENT_REPORT_MODEL``
+    for the Ollama link. Nothing configured - or ``EARTH_AGENT_AI_REPORT=false``
+    - and an answer has only the composed answer it always had.
     """
     from earth_agent.config import get_settings
 
     settings = get_settings()
-    if not settings.report_model:
+    backends = _backends(settings, settings.report_model, settings.report_timeout_seconds)
+    if not settings.ai_report or not backends:
         return None
-    from earth_agent.agent.report import ollama_report_model
+    from earth_agent.agent.llm import Chain
+    from earth_agent.agent.report import backend_report_model
 
-    return ollama_report_model(
-        settings.ollama_base_url,
-        settings.report_model,
-        timeout_s=settings.report_timeout_seconds,
-        api_key=_model_key(settings),
-    )
-
-
-def _model_key(settings: Any) -> str | None:
-    """The remote model server's token (ADR 0041), or ``None`` for a local Ollama."""
-    secret = settings.ollama_api_key
-    return secret.get_secret_value() if secret is not None else None
+    return backend_report_model(Chain(backends))
 
 
 @contextlib.contextmanager

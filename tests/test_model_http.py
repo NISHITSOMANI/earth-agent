@@ -118,8 +118,10 @@ def test_the_service_passes_the_configured_token(monkeypatch: pytest.MonkeyPatch
     try:
         reporter = service.default_reporter()
         assert reporter is not None
-        assert reporter.api_key == TOKEN
-        assert reporter.base_url == "https://model.example"
+        (ollama,) = reporter.backend.backends  # no hosted keys set: Ollama alone
+        assert ollama.api_key == TOKEN
+        assert ollama.base_url == "https://model.example"
+        assert TOKEN not in repr(ollama)
         # The secret is not exposed by the settings object's own repr.
         assert TOKEN not in repr(get_settings())
     finally:

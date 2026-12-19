@@ -37,7 +37,7 @@ describe("AI report (ADR 0038)", () => {
 
   it("says which model wrote it and that the app filled in the numbers", () => {
     render(<ReportView report={REPORT} />);
-    expect(screen.getByText(/local AI model \(qwen3\.5:2b-q4_K_M\)/)).toBeInTheDocument();
+    expect(screen.getByText(/an AI model \(qwen3\.5:2b-q4_K_M\)/)).toBeInTheDocument();
     expect(screen.getByText(/the app filled in every number and date/)).toBeInTheDocument();
   });
 

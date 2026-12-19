@@ -20,27 +20,27 @@ Three rules keep that from becoming a guess:
   parser read and the refusal engine refused - a future date, a farm, air
   quality - is a real refusal, and rewording it would only be a way round one.
 
-The model call is to a local Ollama server only (the owner's decision, recorded
-in ADR 0037): the question never leaves the machine. With no model configured,
-or with the server down, the rewrite is simply not offered and the original
-refusal stands.
+The model is whatever :mod:`earth_agent.agent.llm` is configured with: a local
+Ollama (ADR 0037's original choice), or online the free Gemini and Groq tiers
+in turn (ADR 0042). With no model configured, or none answering, the rewrite
+is simply not offered and the original refusal stands.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from collections.abc import Callable
 
 import httpx
 
-from earth_agent.agent.model_http import auth_headers
+from earth_agent.agent.llm import Backend, OllamaBackend, RateLimited
 
 __all__ = [
     "REWRITABLE_CODES",
     "Rewriter",
     "accept_rewrite",
+    "backend_rewriter",
     "ollama_rewriter",
 ]
 
@@ -122,6 +122,26 @@ def accept_rewrite(original: str, rewrite: str | None) -> str | None:
     return cleaned
 
 
+def backend_rewriter(backend: Backend) -> Rewriter:
+    """A :data:`Rewriter` asking ``backend`` - one model, or a :class:`~earth_agent.agent.llm.Chain`.
+
+    Temperature 0: the same question should get the same rewrite, so the
+    confirmation a user sees is reproducible. Down, slow, rate-limited or
+    malformed: the rewrite is an offer, never a requirement - ``None``, and
+    the original refusal stands.
+    """
+
+    def rewrite(question: str) -> str | None:
+        try:
+            reply = backend.chat_json(SYSTEM_PROMPT, question, _SCHEMA, max_tokens=120)
+        except RateLimited:
+            return None
+        proposed = (reply or {}).get("question")
+        return accept_rewrite(question, proposed if isinstance(proposed, str) else None)
+
+    return rewrite
+
+
 def ollama_rewriter(
     base_url: str,
     model: str,
@@ -130,43 +150,7 @@ def ollama_rewriter(
     transport: httpx.BaseTransport | None = None,
     api_key: str | None = None,
 ) -> Rewriter:
-    """A :data:`Rewriter` backed by a local Ollama server.
-
-    The runtime settings are ADR 0007's, measured on this model: ``think``
-    off (thinking once took 468 s and returned nothing), ``keep_alive=-1``
-    (a cold load costs seconds), a ``num_predict`` cap and a timeout, and the
-    JSON schema passed as ``format`` so the output is well-formed by
-    construction. Temperature 0: the same question should get the same
-    rewrite, so the confirmation a user sees is reproducible.
-    """
-    timeout = httpx.Timeout(timeout_s, connect=3.0)
-
-    def rewrite(question: str) -> str | None:
-        body = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": question},
-            ],
-            "format": _SCHEMA,
-            "stream": False,
-            "think": False,
-            "keep_alive": -1,
-            "options": {"temperature": 0, "num_predict": 120},
-        }
-        try:
-            headers = auth_headers(base_url, api_key)
-            with httpx.Client(timeout=timeout, transport=transport, headers=headers) as client:
-                response = client.post(f"{base_url.rstrip('/')}/api/chat", json=body)
-                response.raise_for_status()
-                content = response.json()["message"]["content"]
-            proposed = json.loads(content)["question"]
-        except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
-            # Down, slow, malformed, or an insecure URL (InsecureModelURL is a
-            # ValueError): the rewrite is an offer, never a
-            # requirement - the original refusal stands.
-            log.warning("rewrite unavailable (%s): %s", type(error).__name__, error)
-            return None
-        return accept_rewrite(question, proposed if isinstance(proposed, str) else None)
-
-    return rewrite
+    """A :data:`Rewriter` backed by one Ollama server (ADR 0007's runtime settings)."""
+    return backend_rewriter(
+        OllamaBackend(base_url, model, timeout_s=timeout_s, api_key=api_key, transport=transport)
+    )

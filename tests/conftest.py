@@ -33,6 +33,9 @@ import pytest
 os.environ["EARTH_AGENT_REWRITE_MODEL"] = ""
 # ADR 0038: the same for the report step.
 os.environ["EARTH_AGENT_REPORT_MODEL"] = ""
+# ADR 0042: nor a hosted one, whatever keys a developer's .env holds.
+os.environ["EARTH_AGENT_GEMINI_API_KEY"] = ""
+os.environ["EARTH_AGENT_GROQ_API_KEY"] = ""
 # A developer may raise their own monthly answer allowance in .env for local
 # testing; the quota tests are written against the product's default of 20.
 os.environ["EARTH_AGENT_API_FREE_ANSWERS_PER_MONTH"] = "20"

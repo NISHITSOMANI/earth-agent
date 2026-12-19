@@ -43,7 +43,7 @@ export function ClarifyView({ job, onResumed }: { job: Job; onResumed: (job: Job
       {isRewrite ? (
         <Notice tone="info">
           <p>
-            <strong>Did we read your question right?</strong> We couldn't read it as written, so the local AI model
+            <strong>Did we read your question right?</strong> We couldn't read it as written, so an AI model
             reworded it:
           </p>
           <blockquote className="rewrite">{clarification.rewritten_question}</blockquote>

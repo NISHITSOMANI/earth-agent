@@ -124,9 +124,11 @@ also set, the model picks which extra figures help (wettest day, compared with n
 app fills in, so no number ever comes from the model. It adds roughly 25-35 s per answer on a laptop
 CPU. See [ADR 0038](docs/decisions/0038-ai-written-report-app-fills-every-number.md).
 
-**Online, the model runs on the project's own free server** (Oracle Cloud Always Free, behind an HTTPS
-gateway with a token). Setup and checks: [`deploy/model-server/`](deploy/model-server/README.md),
-[ADR 0041](docs/decisions/0041-model-server-on-oracle-always-free.md).
+**Online, the AI steps use the free Gemini and Groq tiers in turn** (no card needed): set
+`EARTH_AGENT_GEMINI_API_KEY` and/or `EARTH_AGENT_GROQ_API_KEY`. When both are used up for the day,
+answers come without the AI parts. See [ADR 0042](docs/decisions/0042-free-hosted-models-gemini-then-groq.md).
+A self-hosted alternative (Oracle Cloud Always Free, which needs a card) is in
+[`deploy/model-server/`](deploy/model-server/README.md) ([ADR 0041](docs/decisions/0041-model-server-on-oracle-always-free.md)).
 
 Interactive API docs are at `/api/docs`. Settings are environment variables prefixed `EARTH_AGENT_API_`
 (see [`src/earth_agent/api/settings.py`](src/earth_agent/api/settings.py)); the job model is described in

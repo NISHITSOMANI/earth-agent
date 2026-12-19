@@ -65,6 +65,23 @@ class Settings(BaseSettings):
     report_model: str | None = Field(default=None)
     report_timeout_seconds: float = Field(default=120.0)
 
+    # --- Hosted models, free tiers (ADR 0042) -------------------------------
+    #: Which model backends to try, in order, for both AI steps. A name is
+    #: skipped when it is not configured: gemini/groq without a key, ollama
+    #: without rewrite_model/report_model. The plain answer is always last.
+    llm_order: str = Field(default="gemini,groq,ollama")
+    #: Turn an AI step off even when a backend is configured.
+    ai_rewrite: bool = Field(default=True)
+    ai_report: bool = Field(default=True)
+    #: Seconds to wait for a hosted model before moving to the next one.
+    llm_timeout_seconds: float = Field(default=60.0)
+    gemini_api_key: SecretStr | None = Field(default=None)
+    gemini_base_url: str = Field(default="https://generativelanguage.googleapis.com/v1beta/openai/")
+    gemini_model: str = Field(default="gemini-flash-lite-latest")
+    groq_api_key: SecretStr | None = Field(default=None)
+    groq_base_url: str = Field(default="https://api.groq.com/openai/v1")
+    groq_model: str = Field(default="openai/gpt-oss-20b")
+
     # --- Behaviour ---------------------------------------------------------
     # Hard ceiling for a single answer, in seconds. Product requirement U1.
     answer_timeout_seconds: int = Field(default=60)
