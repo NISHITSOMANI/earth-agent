@@ -79,12 +79,20 @@ class Quota:
     resets_at: dt.datetime
 
     @property
-    def remaining(self) -> int:
+    def unlimited(self) -> bool:
+        """A limit of 0 means no monthly cap at all (ADR 0044)."""
+        return self.limit <= 0
+
+    @property
+    def remaining(self) -> int | None:
+        if self.unlimited:
+            return None
         return max(0, self.limit - self.used - self.in_flight)
 
     def to_json(self) -> dict[str, Any]:
         return {
-            "limit": self.limit,
+            "unlimited": self.unlimited,
+            "limit": None if self.unlimited else self.limit,
             "used": self.used,
             "remaining": self.remaining,
             "resets_at": self.resets_at.isoformat().replace("+00:00", "Z"),
@@ -117,6 +125,9 @@ def quota_for(
 def check_quota(db: Database, settings: ApiSettings, user_id: str) -> Quota:
     """Raise a 429 ``quota_exceeded`` if this user may not start another answer."""
     quota = quota_for(db, settings, user_id)
+    if quota.unlimited:
+        return quota
+    assert quota.remaining is not None
     if quota.remaining <= 0:
         with db.begin() as connection:
             audit(connection, "quota.blocked", user_id=user_id, used=quota.used, limit=quota.limit)

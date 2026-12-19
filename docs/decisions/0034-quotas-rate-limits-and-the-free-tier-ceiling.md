@@ -1,6 +1,6 @@
 # 34. Quotas, rate limits and the free-tier ceiling — counted in the database
 
-- **Status:** Accepted
+- **Status:** Accepted. **Amended by [ADR 0044](0044-unlimited-answers-for-every-user.md):** the monthly quota is now unlimited by default; the rate limits and the global ceiling stand
 - **Date:** 2026-12-18
 - **Phase:** P4-03
 - **Builds on:** [ADR 0008](0008-hosting-and-commercial-posture.md), [ADR 0032](0032-authentication-self-built-password-and-server-sessions.md),

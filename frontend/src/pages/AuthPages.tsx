@@ -49,7 +49,7 @@ function AuthForm({ mode }: { mode: "login" | "signup" }) {
         <p className="muted">
           {isLogin
             ? "Welcome back. Sign in to ask questions and see your answers."
-            : "A free account includes 20 answers a month. Refusals and clarifying questions never count against it."}
+            : "A free account lets you ask as many questions as you like."}
         </p>
       </header>
       {error ? (

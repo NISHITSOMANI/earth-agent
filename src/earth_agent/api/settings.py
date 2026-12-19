@@ -74,7 +74,12 @@ class ApiSettings(BaseSettings):
     # --- Quotas, rate limits and the global ceiling (P4-03, ADR 0034) --------------------
     #: U5. Mirrors earth_agent.config.Settings.free_tier_answers_per_month; the
     #: API keeps its own copy so it never imports the data layer's settings.
-    free_answers_per_month: int = Field(default=20, ge=1)
+    #: ``0`` means unlimited, and is the default by the owner's decision of
+    #: 2026-12-19 (ADR 0044): every user may ask as many questions as they
+    #: like. Set a number to bring a monthly cap back. The rate limits and the
+    #: free-tier ceiling below still apply - they protect the service, not a
+    #: plan.
+    free_answers_per_month: int = Field(default=0, ge=0)
     submits_per_minute: int = Field(default=6, ge=1)
     submits_per_day: int = Field(default=100, ge=1)
     login_failures_per_email: int = Field(default=10, ge=1)

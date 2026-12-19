@@ -29,7 +29,8 @@ def test_env_prefix_overrides_settings(monkeypatch, tmp_path):
 
 
 def test_product_requirements_have_sane_defaults():
-    """U1 (60-second answers) and U5 (20 free answers) are product requirements."""
+    """U1 (60-second answers) is a product requirement. U5's monthly allowance
+    is unlimited (0) by the owner's decision of 2026-12-19 (ADR 0044)."""
     settings = Settings()
     assert settings.answer_timeout_seconds == 60
-    assert settings.free_tier_answers_per_month == 20
+    assert settings.free_tier_answers_per_month == 0

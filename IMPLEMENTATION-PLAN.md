@@ -75,7 +75,7 @@ At launch the product must satisfy **all** of these:
 | U2 | Every answer shows dataset short name, version, DOI, run type (provisional/final), date range, data cut-off date, method, a chart, a map, a BibTeX/APA citation and a **notebook that reproduces the number** | P2-08, P2-09, P4-09 |
 | U3 | Every number in the answer text comes from computed results (enforced by code, not by prompting) | P3-06 |
 | U4 | Out-of-scope or unsupportable questions are **refused with a reason and a suggested alternative** | P3-04, P4-10 |
-| U5 | A free account gets **20 answers/month**, enforced | P4-03 |
+| U5 | A free account gets **20 answers/month**, enforced. **Changed 2026-12-19 by the owner: unlimited answers for every user** ([ADR 0044](docs/decisions/0044-unlimited-answers-for-every-user.md)); the cap still exists as a setting | P4-03 |
 | U6 | Public **benchmark** (≥100 questions, ≥30% unanswerable) with published results | P5-01, P7-01 |
 | U7 | Recent data stays current through **automated ingestion**, with freshness monitoring and re-verification when Final data arrives | P1-09, P1-10 |
 | U8 | Benchmark gates met (§6, Phase 5 exit) | P5 exit gate |

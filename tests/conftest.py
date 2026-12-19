@@ -36,8 +36,9 @@ os.environ["EARTH_AGENT_REPORT_MODEL"] = ""
 # ADR 0042: nor a hosted one, whatever keys a developer's .env holds.
 os.environ["EARTH_AGENT_GEMINI_API_KEY"] = ""
 os.environ["EARTH_AGENT_GROQ_API_KEY"] = ""
-# A developer may raise their own monthly answer allowance in .env for local
-# testing; the quota tests are written against the product's default of 20.
+# The product's default is unlimited (ADR 0044), and a developer's .env may
+# set anything. The quota tests test the cap itself, so they get one: 20.
+# tests/test_limits.py::TestUnlimitedAnswers tests the unlimited default.
 os.environ["EARTH_AGENT_API_FREE_ANSWERS_PER_MONTH"] = "20"
 
 

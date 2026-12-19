@@ -164,6 +164,41 @@ class TestMonthlyQuota:
         assert end == dt.datetime(2027, 1, 1, tzinfo=dt.UTC)
 
 
+class TestUnlimitedAnswers:
+    """ADR 0044: by the owner's decision every user may ask as many questions as
+    they like. tests/conftest.py pins a cap of 20 so the quota tests above keep
+    testing the cap; these pass 0, the product's default, explicitly."""
+
+    def test_the_product_default_is_unlimited(self, monkeypatch) -> None:
+        monkeypatch.delenv("EARTH_AGENT_API_FREE_ANSWERS_PER_MONTH", raising=False)
+        assert ApiSettings(_env_file=None).free_answers_per_month == 0
+
+    def test_with_no_cap_a_user_is_never_stopped_by_a_quota(self) -> None:
+        runner = Runner()
+        app = _app(runner, free_answers_per_month=0)
+        client = _signed_in(app)
+        for n in range(25):
+            assert _ask(client, f"q{n}").status_code == 202
+        assert runner.asks == 25
+        assert "quota.blocked" not in _events(app)
+
+    def test_me_says_unlimited_instead_of_a_count(self) -> None:
+        app = _app(Runner(), free_answers_per_month=0)
+        client = _signed_in(app)
+        _ask(client)
+        quota = client.get("/api/auth/me").json()["quota"]
+        assert quota["unlimited"] is True
+        assert quota["limit"] is None and quota["remaining"] is None
+        assert quota["used"] == 1
+
+    def test_a_cap_still_works_when_one_is_set(self) -> None:
+        app = _app(Runner(), free_answers_per_month=1)
+        client = _signed_in(app)
+        assert _ask(client).status_code == 202
+        assert _ask(client).status_code == 429
+        assert client.get("/api/auth/me").json()["quota"]["unlimited"] is False
+
+
 class TestRateLimits:
     def test_too_many_submissions_in_a_minute_are_rate_limited(self) -> None:
         app = _app(Runner(REFUSED), submits_per_minute=3)

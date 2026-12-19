@@ -85,8 +85,9 @@ class Settings(BaseSettings):
     # --- Behaviour ---------------------------------------------------------
     # Hard ceiling for a single answer, in seconds. Product requirement U1.
     answer_timeout_seconds: int = Field(default=60)
-    # Free-tier allowance. Product requirement U5.
-    free_tier_answers_per_month: int = Field(default=20)
+    # Free-tier allowance. Product requirement U5. 0 = unlimited, the default
+    # since the owner's decision of 2026-12-19 (ADR 0044).
+    free_tier_answers_per_month: int = Field(default=0)
 
     @property
     def raw_dir(self) -> Path:

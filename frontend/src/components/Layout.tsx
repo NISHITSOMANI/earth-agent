@@ -93,7 +93,7 @@ function AccountArea() {
 
   return (
     <div className="header-actions">
-      {quota ? (
+      {quota && !quota.unlimited ? (
         <span className="quota-chip" title={`Resets ${new Date(quota.resets_at).toUTCString()}`}>
           <strong>{quota.remaining}</strong> answers left
         </span>
@@ -114,7 +114,9 @@ function AccountArea() {
                 {user.email}
               </p>
               <p className="account-plan">
-                Free plan{quota ? ` · ${quota.remaining} of ${quota.limit} answers left` : ""}
+                {quota && !quota.unlimited
+                  ? `Free plan · ${quota.remaining} of ${quota.limit} answers left`
+                  : "Free plan · unlimited answers"}
               </p>
             </div>
           </div>

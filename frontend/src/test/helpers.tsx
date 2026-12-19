@@ -37,7 +37,16 @@ export const signedIn = {
   status: 200,
   body: {
     user: { id: "u1", email: "tester@example.org", plan: "free", created_at: "2026-12-18T00:00:00Z" },
-    quota: { limit: 20, used: 3, remaining: 17, resets_at: "2027-01-01T00:00:00Z" },
+    quota: { unlimited: false, limit: 20, used: 3, remaining: 17, resets_at: "2027-01-01T00:00:00Z" },
+  },
+};
+
+/** The product's default since ADR 0044: no monthly cap, so no count to show. */
+export const signedInUnlimited = {
+  status: 200,
+  body: {
+    user: { id: "u1", email: "tester@example.org", plan: "free", created_at: "2026-12-18T00:00:00Z" },
+    quota: { unlimited: true, limit: null, used: 3, remaining: null, resets_at: "2027-01-01T00:00:00Z" },
   },
 };
 

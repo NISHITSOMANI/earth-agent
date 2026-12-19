@@ -56,7 +56,7 @@ export function AskPage() {
           </div>
           <div className="signin-prompt-text">
             <h2>Sign in to ask</h2>
-            <p className="muted">A free account includes 20 answers a month. Refusals never count against it.</p>
+            <p className="muted">A free account lets you ask as many questions as you like.</p>
           </div>
           <div className="signin-prompt-actions">
             <ButtonLink to="/signup">Create free account</ButtonLink>
@@ -98,7 +98,7 @@ export function AskPage() {
                 <span id="question-hint" className="hint">
                   One place, one variable (rainfall or temperature) and one period works best.
                 </span>
-                {quota ? (
+                {quota && !quota.unlimited ? (
                   <span className="composer-quota">
                     {quota.remaining} of {quota.limit} answers left this month · resets {resetDate(quota.resets_at)} (UTC)
                   </span>

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
-import { ANSWER, fakeApi, job, renderAt, result, signedIn, signedOut, steps } from "../test/helpers";
+import { ANSWER, fakeApi, job, renderAt, result, signedIn, signedInUnlimited, signedOut, steps } from "../test/helpers";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -218,6 +218,13 @@ describe("the chat UI (P4-06)", () => {
     fakeApi((_method, url) => (url === "/api/auth/me" ? signedOut : undefined));
     renderAt("/", <App />);
     expect(await screen.findByRole("heading", { name: "Sign in to ask" })).toBeInTheDocument();
+  });
+
+  it("shows no count of answers left when answers are unlimited (ADR 0044)", async () => {
+    fakeApi((_method, url) => (url === "/api/auth/me" ? signedInUnlimited : undefined));
+    renderAt("/", <App />);
+    expect(await screen.findByLabelText("Your question")).toBeInTheDocument();
+    expect(screen.queryByText(/answers left/)).not.toBeInTheDocument();
   });
 
   it("fills the box from an example question", async () => {

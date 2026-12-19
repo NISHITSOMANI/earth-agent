@@ -147,10 +147,12 @@ export interface Job {
   quota?: Quota | null;
 }
 
+/** The monthly answer allowance. Unlimited by default (ADR 0044): then there is no limit or count left. */
 export interface Quota {
-  limit: number;
+  unlimited?: boolean;
+  limit: number | null;
   used: number;
-  remaining: number;
+  remaining: number | null;
   resets_at: string;
 }
 
