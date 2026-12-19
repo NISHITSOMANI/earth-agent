@@ -20,6 +20,7 @@ hosting has a CPU budget (ADR 0034).
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import threading
 import time
 from collections import OrderedDict
@@ -48,6 +49,7 @@ from earth_agent.api.settings import ApiSettings
 __all__ = ["EXPLORE_VERSION", "map_key", "router", "warm_maps"]
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 #: Part of every cache stamp. Bump when what a page contains changes, so pages
 #: built by older code are rebuilt rather than served.
@@ -206,7 +208,14 @@ def cached_page(
             document = build()
         except ExploreFailure as failure:
             raise ApiError(422, failure.code, str(failure)) from None
-        _write(db, key, stamp, document, time.perf_counter() - started)
+        try:
+            _write(db, key, stamp, document, time.perf_counter() - started)
+        except Exception:
+            # Not caching it costs the next reader a rebuild; failing here
+            # would cost this one the page. Logged, because it is a bug.
+            logger.exception("could not cache explorer page %s", key)
+            response.headers["X-Explore-Cache"] = "built-uncached"
+            return document
     response.headers["X-Explore-Cache"] = "built"
     return document
 

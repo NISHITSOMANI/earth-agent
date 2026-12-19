@@ -191,3 +191,13 @@ def test_the_nightly_warm_up_builds_the_newest_maps_once(stamp, builds, monkeypa
     # And a reader then gets the warmed page from the cache.
     response = _map(client, month=11)
     assert response.headers["X-Explore-Cache"] == "hit"
+
+
+def test_a_page_that_cannot_be_cached_is_still_served(stamp, builds, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise TypeError("Object of type date is not JSON serializable")
+
+    monkeypatch.setattr(explore_api, "_write", broken)
+    response = _map(_client())
+    assert response.status_code == 200
+    assert response.headers["X-Explore-Cache"] == "built-uncached"

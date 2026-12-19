@@ -262,6 +262,7 @@ def test_the_map_json_carries_its_normal_and_period():
         "label": "2025 monsoon (June to September)",
     }
     assert layer_json["kind"] == "monsoon"
+    assert json.loads(json.dumps(layer_json)) == layer_json
     assert set(layer_json["baseline"]) == {"label", "kind", "first_year", "last_year"}
 
 
@@ -316,6 +317,8 @@ def test_a_district_page_is_made_of_answers():
     )
     assert page["district"]["name"] == "Surat"
     assert page["refusal"] is None
+    # The page is cached as JSON: it must survive the trip exactly.
+    assert json.loads(json.dumps(page)) == page
     rain, temp = page["sections"]
     assert [y["year"] for y in rain["years"]] == list(range(2015, 2026))
     assert rain["highest_year"] == 2020 and rain["lowest_year"] == 2017
@@ -337,6 +340,7 @@ def test_an_unanswerable_district_page_carries_the_refusal_and_no_figures():
     page = district_profile(PRAKASAM, today=TODAY)
     assert page["district"]["answerable"] is False
     assert page["refusal"]["code"] == "boundary_changed"
+    assert json.loads(json.dumps(page)) == page
     assert page["sections"] == []
 
 

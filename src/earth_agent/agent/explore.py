@@ -659,6 +659,15 @@ def _questions(district: District, sections: list[dict[str, Any]], today: dt.dat
     return usable
 
 
+def _vintage(vintage: dict[str, Any]) -> dict[str, Any]:
+    """The boundary file's vintage, JSON-safe: its dates as ISO text.
+
+    The page is cached as JSON (ADR 0043). A ``date`` here passed every unit
+    test and failed on the first live build, when the cache wrote it out.
+    """
+    return {k: v.isoformat() if isinstance(v, dt.date) else v for k, v in vintage.items()}
+
+
 def district_profile(
     district_id: str,
     *,
@@ -697,7 +706,7 @@ def district_profile(
             "refusal": {"code": decision.reason_code, "message": decision.message},
             "sections": [],
             "questions": [],
-            "boundary_vintage": index.vintage,
+            "boundary_vintage": _vintage(index.vintage),
         }
 
     sections = []
@@ -709,5 +718,5 @@ def district_profile(
         "refusal": None,
         "sections": sections,
         "questions": _questions(district, sections, today) if with_questions else [],
-        "boundary_vintage": index.vintage,
+        "boundary_vintage": _vintage(index.vintage),
     }
