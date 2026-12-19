@@ -202,9 +202,19 @@ def _legitimate_year_ranges(answer: Answer) -> set[str]:
 
 def _strip_trusted_blobs(prose: str, answer: Answer) -> str:
     """Blank out every verbatim occurrence of text already vouched for
-    elsewhere on ``answer`` - see the module docstring's rule 3."""
+    elsewhere on ``answer`` - see the module docstring's rule 3.
+
+    That includes the place's own name, as the region resolver gave it
+    (``map_data["label"]``). Two districts carry a number in their name -
+    North and South 24 Parganas - and without this every answer about them
+    was withheld as an untraceable "24". Found by the explorer (ADR 0043),
+    which asks every district at once. The name comes from the district
+    index, never from a computation, and only its exact text is exempted:
+    a "24" anywhere else in the sentence is still checked.
+    """
     scrubbed = prose
-    for blob in (*answer.caveats, *answer.limitation_texts):
+    label = answer.map_data.get("label") if answer.map_data else None
+    for blob in (*answer.caveats, *answer.limitation_texts, *([label] if label else [])):
         if blob:
             scrubbed = scrubbed.replace(blob, " " * len(blob))
     return scrubbed

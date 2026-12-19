@@ -149,16 +149,16 @@ class PublicationMode(StrEnum):
 #: What each mode is permitted to do today, and why not where it is not. Flipping
 #: MAP or GEOMETRY to permitted is a decision with a paper trail behind it
 #: (ADR 0012), not a code change somebody makes while adding a feature.
+#:
+#: MAP was flipped on 2026-12-19 by the owner's decision, recorded with its
+#: risks in ADR 0043: the explorer draws the district map from this layer,
+#: which shows India's full claimed extent, with the attribution and a "not an
+#: authenticated Survey of India map" notice on every view. GEOMETRY stays
+#: refused: the browser gets a simplified, projected drawing, never the polygons.
 _PUBLICATION_RULES: dict[PublicationMode, str] = {
     PublicationMode.STATISTICS: "",
     PublicationMode.INTERNAL: "",
-    PublicationMode.MAP: (
-        "A map of India is governed by DST Guidelines clause 8(xiii) and the Criminal "
-        "Law Amendment Act 1961 s.2(2), which make Survey of India data the standard "
-        "for boundary depiction. The current layer is BharatMaps geometry attributed "
-        "to the Local Government Directory, and its licence chain is unproven. "
-        "See ADR 0012."
-    ),
+    PublicationMode.MAP: "",
     PublicationMode.GEOMETRY: (
         "The boundary polygons are not ours to redistribute. The Survey of India "
         "Copyright Policy prohibits reproduction without written permission, and the "

@@ -51,6 +51,23 @@ Frameworks sit around that core, never inside it: **LangGraph** orchestrates the
 verify-repair cycles, and **RAG** over NASA's own technical documentation will ground scientific caveats
 in a citable source from v1.1 ([ADR 0010](docs/decisions/0010-langgraph-orchestration-and-deferred-rag.md)).
 
+## Explore India
+
+Besides asking a question, you can **explore**:
+
+- **The map** (`/explore`) colours every Indian district by how far its rainfall or temperature
+  was from normal, for a month or a monsoon. Rainfall uses the India Meteorological Department's
+  own categories.
+- **Each district's page** shows its last twelve months against normal, every year on record,
+  and questions about it that the app answers as written.
+
+There is no shortcut behind it: every district's figure is the same composed, verified and
+guarded answer a typed question would get, and a district the app refuses is shown as refused,
+with the reason. Maps are cached by store day, and the nightly job pre-builds the newest ones
+(`tools/warm_explorer.py`). The map is drawn from the LGD boundary layer by the owner's decision;
+the browser gets a simplified drawing, never the polygons. See
+[ADR 0043](docs/decisions/0043-explore-india-district-map-and-pages.md).
+
 ## Documents
 
 | Document | What it is |

@@ -9,6 +9,7 @@ import {
   IconLogIn,
   IconLogOut,
   IconMenu,
+  IconMap,
   IconSparkle,
   IconUser,
 } from "./icons";
@@ -130,6 +131,7 @@ function MobileNav() {
   const navigate = useNavigate();
   const items: MenuItem[] = [
     { key: "ask", label: "Ask", icon: <IconSparkle size={18} />, onSelect: () => navigate("/") },
+    { key: "explore", label: "Explore", icon: <IconMap size={18} />, onSelect: () => navigate("/explore") },
     ...(user ? [{ key: "history", label: "History", icon: <IconHistory size={18} />, onSelect: () => navigate("/history") }] : []),
     { key: "status", label: "Status", icon: <IconActivity size={18} />, onSelect: () => navigate("/status") },
     ...(user
@@ -156,6 +158,7 @@ export function Layout() {
             <NavLink to="/" end>
               Ask
             </NavLink>
+            <NavLink to="/explore">Explore</NavLink>
             {user ? <NavLink to="/history">History</NavLink> : null}
             <NavLink to="/status">Status</NavLink>
           </nav>

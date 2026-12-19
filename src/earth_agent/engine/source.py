@@ -20,6 +20,7 @@ differs, rather than reporting the first file's block as if it spoke for all.
 
 from __future__ import annotations
 
+import bisect
 import datetime as dt
 import math
 from collections.abc import Iterable, Mapping, Sequence
@@ -32,6 +33,7 @@ __all__ = [
     "DailyRow",
     "MemorySource",
     "ParquetSource",
+    "PreloadedSource",
     "Source",
     "SourceError",
 ]
@@ -211,6 +213,17 @@ class ParquetSource:
             .fetchone()[0]
         )
 
+    def first_year(self) -> int | None:
+        """The earliest year the store holds a file for (local or published)."""
+        from earth_agent.data.mirror import listed
+
+        years = []
+        for path in listed(self._directory, f"{self.variable}_*.parquet"):
+            tail = path.stem.rsplit("_", 1)[-1]
+            if tail.isdigit():
+                years.append(int(tail))
+        return min(years, default=None)
+
     def day_provenance(self, start: dt.date, end: dt.date) -> list[dict]:
         from earth_agent.data.mirror import ensure_local
 
@@ -258,5 +271,94 @@ class MemorySource:
     def latest_day(self) -> dt.date | None:
         return max((r.date for r in self.rows), default=None)
 
+    def first_year(self) -> int | None:
+        return min((r.date.year for r in self.rows), default=None)
+
     def day_provenance(self, start: dt.date, end: dt.date) -> list[dict]:
         return [d for d in self.days if start <= d["date"] <= end]
+
+
+class PreloadedSource:
+    """Another source's rows for many districts, read once and served from memory.
+
+    The explorer (ADR 0043) asks the same question of every district: one
+    month against its normal is eleven windows, and 785 districts asking for
+    them one by one is about 8,600 store reads. This reads each window once
+    for every district and then answers each district's own reads from an
+    index. The rows are the store's rows, unchanged: the engine computes on
+    exactly what :class:`ParquetSource` would have returned, and a read
+    outside the preloaded windows is an error rather than a silent gap.
+    """
+
+    def __init__(
+        self,
+        inner: Source,
+        district_ids: Sequence[str],
+        windows: Iterable[tuple[dt.date, dt.date]],
+    ) -> None:
+        self.short_name = inner.short_name
+        self.variable = inner.variable
+        self._inner = inner
+        self._metadata: dict[tuple[int, ...], dict] = {}
+        self._weights: dict[str, float] | None = None
+        self._latest: dt.date | None = None
+        self._latest_read = False
+        self._windows = sorted(set(windows))
+        self._districts = set(district_ids)
+        by_district: dict[str, list[DailyRow]] = {}
+        for start, end in self._windows:
+            for row in inner.daily(list(district_ids), start, end):
+                by_district.setdefault(row.district_id, []).append(row)
+        self._rows: dict[str, list[DailyRow]] = {}
+        self._dates: dict[str, list[dt.date]] = {}
+        for district, rows in by_district.items():
+            unique = sorted({r.date: r for r in rows}.values(), key=lambda r: r.date)
+            self._rows[district] = unique
+            self._dates[district] = [r.date for r in unique]
+
+    def _covered(self, district_ids: Sequence[str], start: dt.date, end: dt.date) -> bool:
+        if not set(district_ids) <= self._districts:
+            return False
+        return any(s <= start and end <= e for s, e in self._windows)
+
+    def daily(self, district_ids: Sequence[str], start: dt.date, end: dt.date) -> list[DailyRow]:
+        if not self._covered(district_ids, start, end):
+            raise SourceError(
+                f"{start.isoformat()} to {end.isoformat()} for {len(district_ids)} district(s) "
+                "was not preloaded; read it from the store instead"
+            )
+        picked: list[DailyRow] = []
+        for district in district_ids:
+            dates = self._dates.get(district, [])
+            rows = self._rows.get(district, [])
+            lo = bisect.bisect_left(dates, start)
+            hi = bisect.bisect_right(dates, end)
+            picked.extend(rows[lo:hi])
+        return sorted(picked, key=lambda r: (r.date, r.district_id))
+
+    # Read once and remembered: every district asks the same thing, and the
+    # answers come from file headers that do not change while this lives.
+
+    def metadata(self, years: Iterable[int]) -> dict:
+        key = tuple(sorted(set(years)))
+        if key not in self._metadata:
+            self._metadata[key] = self._inner.metadata(key)
+        return dict(self._metadata[key])
+
+    def district_weights(self) -> Mapping[str, float]:
+        if self._weights is None:
+            self._weights = dict(self._inner.district_weights())
+        return self._weights
+
+    def latest_day(self) -> dt.date | None:
+        if not self._latest_read:
+            self._latest = self._inner.latest_day()
+            self._latest_read = True
+        return self._latest
+
+    def first_year(self) -> int | None:
+        first = getattr(self._inner, "first_year", None)
+        return first() if callable(first) else None
+
+    def day_provenance(self, start: dt.date, end: dt.date) -> list[dict]:
+        return self._inner.day_provenance(start, end)

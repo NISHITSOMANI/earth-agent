@@ -43,12 +43,21 @@ from typing import Any
 __all__ = [
     "STEPS",
     "AgentRunner",
+    "ExploreFailure",
     "ReproductionMismatch",
     "StepInfo",
     "TurnResult",
     "TurnStatus",
     "default_reporter",
     "default_rewriter",
+    "explore_check_map_request",
+    "explore_district",
+    "explore_districts",
+    "explore_has_district",
+    "explore_map",
+    "explore_options",
+    "explore_profile_variables",
+    "explore_stamp",
     "export_reproduction",
     "freshness_summary",
     "open_checkpointer",
@@ -529,3 +538,106 @@ def freshness_summary() -> list[dict[str, Any]]:
         entry.pop("missing_days", None)
         summary.append(entry)
     return summary
+
+
+# --- the explorer (ADR 0043) -----------------------------------------------------------
+#
+# The map and the district pages. Every figure they carry is a composed
+# answer's (earth_agent.agent.explore), so the API reaches them through this
+# facade like everything else, and nothing here computes. Imported lazily, as
+# the rest of this module is: a page that only lists names loads no engine.
+
+
+class ExploreFailure(ValueError):
+    """An explorer request that cannot be answered, with a stable code."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@contextlib.contextmanager
+def _explore_errors() -> Iterator[None]:
+    from earth_agent.agent.explore import ExploreError
+
+    try:
+        yield
+    except ExploreError as error:
+        raise ExploreFailure(error.code, str(error)) from None
+
+
+def explore_options() -> dict[str, Any]:
+    """The variables, period kinds and years the map can show."""
+    from earth_agent.agent.explore import options
+
+    return options()
+
+
+def explore_map(variable: str, kind: str, year: int, month: int | None) -> dict[str, Any]:
+    """Every district's answer for one variable and period, as JSON."""
+    from earth_agent.agent.explore import map_layer, parse_variable
+
+    with _explore_errors():
+        return map_layer(parse_variable(variable), kind, year, month).to_json()
+
+
+def explore_check_map_request(variable: str, kind: str, month: int | None) -> str:
+    """The canonical variable name, or an :class:`ExploreFailure` naming what is wrong."""
+    from earth_agent.agent.explore import PERIOD_KINDS, parse_variable
+
+    with _explore_errors():
+        parsed = parse_variable(variable)
+    if kind not in PERIOD_KINDS:
+        raise ExploreFailure(
+            "bad_period_kind", f"the period must be one of {', '.join(PERIOD_KINDS)}"
+        )
+    if kind == "month" and month is None:
+        raise ExploreFailure("bad_month", "a month map needs a month from 1 to 12")
+    return parsed.value
+
+
+def explore_districts() -> list[dict[str, Any]]:
+    """Every district's id, name, state and whether it is answerable. Names, no figures."""
+    from earth_agent.data.boundaries import get_district_index
+
+    index = get_district_index()
+    return [
+        {
+            "district_id": d.district_id,
+            "name": d.name,
+            "state": d.state,
+            "answerable": d.status.answerable,
+        }
+        for d in sorted(index, key=lambda d: (d.state, d.name))
+    ]
+
+
+def explore_has_district(district_id: str) -> bool:
+    from earth_agent.data.boundaries import get_district_index
+
+    return district_id in get_district_index()
+
+
+def explore_district(district_id: str) -> dict[str, Any]:
+    """One district's page, as JSON."""
+    from earth_agent.agent.explore import district_profile
+
+    with _explore_errors():
+        return district_profile(district_id)
+
+
+def explore_stamp(variables: tuple[str, ...]) -> str:
+    """What explorer pages for ``variables`` are built from: each store's newest day and
+    the boundary vintage. A page built from a different stamp is out of date."""
+    from earth_agent.agent.explore import parse_variable, store_latest_day
+    from earth_agent.data.boundaries import get_district_index
+
+    days = [str(store_latest_day(parse_variable(v))) for v in variables]
+    vintage = get_district_index().vintage.get("vintage", "")
+    return f"{'|'.join(days)}|{vintage}"
+
+
+def explore_profile_variables() -> tuple[str, ...]:
+    from earth_agent.agent.explore import PROFILE_VARIABLES
+
+    return tuple(v.value for v in PROFILE_VARIABLES)

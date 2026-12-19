@@ -223,6 +223,132 @@ export interface SharedAnswer {
 }
 
 /** An API failure, carrying the server's stable error code (ADR 0031). */
+// --- the explorer (ADR 0043) --------------------------------------------------------
+
+export type ExploreKind = "month" | "monsoon";
+export type CellStatus = "ok" | "refused" | "no_number";
+
+export interface ExploreVariable {
+  value: string;
+  label: string;
+  first_year: number;
+  latest_day: string;
+  last_month: { year: number; month: number };
+  last_monsoon: number;
+  normal: string;
+}
+
+export interface ExploreOptions {
+  variables: ExploreVariable[];
+  kinds: ExploreKind[];
+  today: string;
+}
+
+export interface ExploreProvenance {
+  short_name?: string;
+  title?: string;
+  collection_version?: string;
+  doi?: string;
+  run?: string;
+  citable?: string;
+  data_cutoff?: string | null;
+  boundary_vintage?: string | null;
+  method?: string;
+}
+
+/** One district on the map: its composed answer's figures, or why there are none. */
+export interface MapCell {
+  district_id: string;
+  name: string;
+  state: string;
+  status: CellStatus;
+  code: string;
+  reason: string;
+  value: number | null;
+  normal: number | null;
+  departure: number | null;
+  percentile: number | null;
+  confidence: string;
+  prose: string;
+}
+
+export interface MapLayer {
+  variable: string;
+  variable_label: string;
+  kind: ExploreKind;
+  period: { start: string; end: string; label: string };
+  units: string;
+  departure_units: string;
+  baseline: { label: string; kind: string; first_year: number; last_year: number };
+  counts: { ok: number; refused: number; no_number: number };
+  districts: MapCell[];
+  provenance: ExploreProvenance;
+  computed_on: string;
+  seconds: number;
+}
+
+export interface DistrictName {
+  district_id: string;
+  name: string;
+  state: string;
+  answerable: boolean;
+}
+
+export interface ProfileMonth {
+  label: string;
+  month: number;
+  start: string;
+  end: string;
+  status: CellStatus;
+  code: string;
+  reason: string;
+  value: number | null;
+  normal: number | null;
+  departure: number | null;
+  percentile: number | null;
+  baseline_label: string;
+  prose: string;
+}
+
+export interface ProfileYear {
+  year: number;
+  status: CellStatus;
+  code: string;
+  reason: string;
+  value: number | null;
+}
+
+export interface ProfileSection {
+  variable: string;
+  variable_label: string;
+  units: string;
+  departure_units: string;
+  baseline_label: string;
+  months: ProfileMonth[];
+  years: ProfileYear[];
+  highest_year: number | null;
+  lowest_year: number | null;
+  provenance: ExploreProvenance;
+}
+
+export interface DistrictPage {
+  district: {
+    district_id: string;
+    name: string;
+    state: string;
+    answerable: boolean;
+    status: string;
+    status_reason: string;
+    caveats: string[];
+    lgd_code: number;
+    same_name_elsewhere: string[];
+  };
+  refusal: { code: string; message: string } | null;
+  sections: ProfileSection[];
+  questions: string[];
+  boundary_vintage: Record<string, unknown>;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -296,6 +422,25 @@ export const api = {
     `/api/answers/${encodeURIComponent(id)}/notebook.${format}`,
   sharedNotebookUrl: (slug: string, format: "ipynb" | "py") =>
     `/api/shared/${encodeURIComponent(slug)}/notebook.${format}`,
+  exploreOptions: (signal?: AbortSignal) =>
+    request<ExploreOptions>("GET", "/api/explore/options", undefined, signal),
+  exploreMap: (
+    query: { variable: string; kind: ExploreKind; year: number; month?: number | null },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({ variable: query.variable, kind: query.kind, year: String(query.year) });
+    if (query.kind === "month" && query.month) params.set("month", String(query.month));
+    return request<MapLayer>("GET", `/api/explore/map?${params.toString()}`, undefined, signal);
+  },
+  exploreDistricts: () => request<{ districts: DistrictName[] }>("GET", "/api/explore/districts"),
+  /** District ids are "state/district": the slash is part of the path, each half encoded. */
+  exploreDistrict: (districtId: string, signal?: AbortSignal) =>
+    request<DistrictPage>(
+      "GET",
+      `/api/explore/districts/${districtId.split("/").map(encodeURIComponent).join("/")}`,
+      undefined,
+      signal,
+    ),
 };
 
 /** Jobs that are still executing - poll these. */

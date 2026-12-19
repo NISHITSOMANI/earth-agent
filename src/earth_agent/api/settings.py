@@ -83,6 +83,14 @@ class ApiSettings(BaseSettings):
     #: A shared answer's notebook is public and each download re-runs a
     #: computation (P4-11), so it is limited per client.
     shared_notebooks_per_client_per_hour: int = Field(default=30, ge=1)
+    #: Explorer pages built from scratch (ADR 0043): a map is 785 composed
+    #: answers and takes about half a minute, so a client may start only this
+    #: many uncached builds an hour. Pages already built are served freely.
+    explore_builds_per_client_per_hour: int = Field(default=12, ge=1)
+    #: And this many a day for everyone together: Vercel Hobby's 4 CPU-hours a
+    #: month buys about 480 map builds in total, and answers need most of it.
+    #: The nightly update pre-builds the common maps into the shared cache.
+    global_explore_builds_per_day: int = Field(default=40, ge=1)
     #: The free-tier ceiling, for everyone at once. Sized against Vercel
     #: Hobby's 4 CPU-hours/month of Active CPU at a deliberately pessimistic
     #: ~1 CPU-second per job including cold starts - see ADR 0034.

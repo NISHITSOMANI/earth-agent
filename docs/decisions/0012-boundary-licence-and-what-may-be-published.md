@@ -1,6 +1,6 @@
 # 12. The boundary licence chain, and the three things "publishing" can mean
 
-- **Status:** Accepted, with two actions that need the owner (see Consequences)
+- **Status:** Accepted, with two actions that need the owner (see Consequences). **Amended by [ADR 0043](0043-explore-india-district-map-and-pages.md):** on 2026-12-19 the owner chose to draw the district map from this layer anyway. MAP is now permitted in code; GEOMETRY is still refused
 - **Date:** 2026-12-15
 - **Phase:** P1-13
 - **Amends:** [ADR 0006](0006-boundary-source-and-district-key.md) — two of its legal citations were overstated

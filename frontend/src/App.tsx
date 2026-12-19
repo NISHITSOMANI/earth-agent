@@ -3,6 +3,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthLayout, Layout } from "./components/Layout";
 import { AnswerPage } from "./pages/AnswerPage";
 import { AskPage } from "./pages/AskPage";
+import { DistrictPage } from "./pages/DistrictPage";
+import { ExplorePage } from "./pages/ExplorePage";
 import { LoginPage, LogoutPage, SignupPage } from "./pages/AuthPages";
 import { HistoryPage } from "./pages/HistoryPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -25,6 +27,8 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<AskPage />} />
         <Route path="questions/:jobId" element={<QuestionPage />} />
+        <Route path="explore" element={<ExplorePage />} />
+        <Route path="districts/*" element={<DistrictPage />} />
         <Route path="history" element={<HistoryPage />} />
         <Route path="answers/:answerId" element={<AnswerPage />} />
         <Route path="a/:slug" element={<SharedAnswerPage />} />

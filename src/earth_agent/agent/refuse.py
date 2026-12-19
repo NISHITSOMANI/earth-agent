@@ -93,6 +93,7 @@ __all__ = [
     "Decision",
     "Outcome",
     "decide",
+    "decide_spec",
     "resume_clarified",
 ]
 
@@ -559,6 +560,33 @@ def decide(question: str, today: dt.date | None = None) -> Decision:
                 message=f"the period compared with ({compare_period.label}): {other_refusal.message}",
             )
 
+    return _decide_region(spec, compare_period)
+
+
+def decide_spec(spec: QuerySpec | dict, today: dt.date | None = None) -> Decision:
+    """Decide a request that code built rather than a person typed (ADR 0043).
+
+    The explorer asks every district the same question. It has no sentence to
+    parse, but it gets no shortcut either: the spec is validated, the clock
+    checks run (no period that has not finished or not been published), and
+    the region is resolved exactly as :func:`decide` resolves a typed one, so
+    a district this product refuses in a question is refused here too.
+    """
+    today = today or dt.date.today()
+    try:
+        spec = parse_spec(spec)
+    except SpecError as error:
+        return _on_spec_codes(
+            error.codes, error.problems[0].message if error.problems else str(error)
+        )
+    clock_refusal = _clock_checks(spec, today, offer_partial=False)
+    if clock_refusal is not None:
+        return clock_refusal
+    return _decide_region(spec, None)
+
+
+def _decide_region(spec: QuerySpec, compare_period: Period | None) -> Decision:
+    """Resolve ``spec``'s region and turn the resolution into a decision."""
     resolution = resolve_region(spec.region)
     if resolution.status is Status.RESOLVED:
         region = resolution.region

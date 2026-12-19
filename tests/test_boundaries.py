@@ -583,16 +583,17 @@ def test_a_district_knows_its_own_extent(index):
 # --- what "publishing a boundary" is allowed to mean -------------------------
 
 
-def test_statistics_may_be_published_and_geometry_may_not():
-    """ADR 0012. India's statutes do not treat these alike: a table of numbers
-    keyed to district names is not a map of India, and the polygons are not ours
-    to redistribute. This lives in code because a document would not stop a later
+def test_statistics_and_the_map_may_be_published_and_geometry_may_not():
+    """ADR 0012, as amended by ADR 0043. A table of numbers keyed to district
+    names is not a map of India; the owner decided the explorer may draw the
+    map (ADR 0043); the polygons themselves are still not ours to
+    redistribute. This lives in code because a document would not stop a later
     phase shipping the polygons in an export."""
     from earth_agent.data.boundaries import PublicationMode, may_publish
 
     assert may_publish(PublicationMode.STATISTICS) == ""
     assert may_publish(PublicationMode.INTERNAL) == ""
-    assert may_publish(PublicationMode.MAP)
+    assert may_publish(PublicationMode.MAP) == ""
     assert may_publish(PublicationMode.GEOMETRY)
 
 
@@ -603,7 +604,6 @@ def test_a_refused_publication_mode_explains_itself_rather_than_crashing():
         require_publishable,
     )
 
-    assert "ADR 0012" in may_publish(PublicationMode.MAP)
     assert "Survey of India" in may_publish(PublicationMode.GEOMETRY)
     require_publishable(PublicationMode.STATISTICS)  # does not raise
     with pytest.raises(BoundaryError, match="refusing to publish"):

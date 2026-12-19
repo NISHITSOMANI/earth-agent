@@ -2075,3 +2075,587 @@ blockquote.rewrite {
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+
+/* --- Explore India: the map and district pages (ADR 0043) ------------------------------ */
+
+.explore-page,
+.district-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.explore-page .page-header {
+  margin-bottom: 0;
+}
+.explore-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+.explore-controls .select {
+  min-width: 170px;
+}
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border-radius: var(--radius-full);
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  align-self: flex-end;
+}
+.segmented-option {
+  border: 0;
+  background: transparent;
+  padding: 7px 14px;
+  border-radius: var(--radius-full);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.segmented-option[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--primary-800);
+  box-shadow: var(--shadow-sm);
+}
+.segmented-option:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.search-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 12px;
+  height: 42px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink-muted);
+}
+.search-field:focus-within {
+  border-color: var(--primary-500);
+  box-shadow: var(--ring);
+}
+.search-field input {
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  min-width: 0;
+  width: 100%;
+}
+.district-search {
+  position: relative;
+  min-width: 260px;
+}
+.district-search-results {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+.district-search-results a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  text-decoration: none;
+  color: var(--ink);
+}
+.district-search-results a:hover,
+.district-search-results a:focus-visible {
+  background: var(--primary-50);
+  outline: none;
+}
+
+.explore-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--space-5);
+  align-items: start;
+}
+.explore-map-card {
+  position: relative;
+  min-height: 420px;
+}
+.explore-loading {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-5);
+}
+.explore-loading p {
+  margin: 4px 0 0;
+}
+.explore-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  position: sticky;
+  top: calc(var(--header-h) + var(--space-4));
+}
+.explore-hint {
+  display: flex;
+  gap: var(--space-3);
+  color: var(--ink-muted);
+}
+.explore-hint p {
+  margin: 0;
+}
+.explore-notice {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin: 0;
+}
+
+.india-map {
+  position: relative;
+}
+.india-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+  touch-action: pan-y;
+}
+.map-districts path {
+  stroke: #ffffff;
+  stroke-width: 1.1;
+  cursor: pointer;
+}
+.map-districts path.is-hover {
+  stroke: var(--ink);
+  stroke-width: 3;
+  paint-order: stroke;
+}
+.map-states path {
+  fill: none;
+  stroke: #6b6585;
+  stroke-width: 2;
+  pointer-events: none;
+}
+.map-country {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 2.6;
+  pointer-events: none;
+}
+.map-selected {
+  fill: none;
+  stroke: var(--primary-700);
+  stroke-width: 6;
+  pointer-events: none;
+}
+.map-tooltip {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  max-width: 240px;
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  font-size: 0.85rem;
+}
+.map-tooltip-state {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+.map-tooltip-departure {
+  font-weight: 650;
+}
+.map-legend {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.map-legend-title {
+  font-weight: 650;
+  font-size: 0.875rem;
+  margin: 0 0 var(--space-2);
+}
+.map-legend ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px var(--space-4);
+  font-size: 0.84rem;
+}
+.map-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.map-legend-count {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid rgb(28 24 48 / 12%);
+}
+.swatch-none {
+  background: repeating-linear-gradient(45deg, #ffffff 0 3px, #c9c5d6 3px 5px);
+}
+.swatch-tick {
+  height: 0;
+  width: 18px;
+  border: 0;
+  border-top: 2.5px solid var(--ink);
+  border-radius: 0;
+}
+
+.district-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.district-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.district-panel-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.district-panel-head p {
+  margin: 0;
+}
+.band-chip {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 1px solid rgb(28 24 48 / 10%);
+}
+.district-panel-figures {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.district-panel-figures div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.district-panel-figures dt {
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+.district-panel-figures dd {
+  margin: 0;
+  font-weight: 650;
+  text-align: right;
+}
+.district-panel-prose {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  background: var(--paper-tint);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+}
+.district-panel-prose .question-label {
+  display: block;
+  margin-bottom: 4px;
+}
+.small {
+  font-size: 0.8rem;
+}
+.about-map h2 {
+  margin-top: 0;
+}
+.about-map ul {
+  margin: 0;
+  padding-left: 1.1em;
+  display: grid;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+
+.district-table-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.district-table-head .section-title {
+  margin: 0;
+}
+.district-table-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.table th.num,
+.table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.table tr.is-selected th,
+.table tr.is-selected td {
+  background: var(--primary-50);
+}
+.departure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--primary-700);
+  cursor: pointer;
+  text-align: left;
+}
+.link-button:hover {
+  text-decoration: underline;
+}
+.link-button:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: 4px;
+}
+.district-table-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: var(--space-3);
+}
+
+.district-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+.district-header h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 3vw, 2.4rem);
+  letter-spacing: -0.02em;
+}
+.district-header p {
+  margin: 4px 0 0;
+}
+.district-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.district-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.district-section-head h2 {
+  margin: 0;
+}
+.district-section-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-50);
+  color: var(--primary-700);
+}
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--space-3);
+}
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper-tint);
+}
+.stat-label {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+.stat-value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.stat-sub {
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+
+.chart {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  --viz-series: #7c3aed;
+}
+.chart-title {
+  font-weight: 650;
+  font-size: 0.925rem;
+  margin-bottom: var(--space-2);
+}
+.chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-4);
+  font-size: 0.78rem;
+  color: var(--ink-2);
+  margin-bottom: var(--space-2);
+}
+.chart-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-wrap {
+  position: relative;
+}
+.chart-wrap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.chart-grid {
+  stroke: #efedf5;
+}
+.chart-axis text {
+  fill: var(--ink-muted);
+  font-size: 12px;
+}
+.chart-unit {
+  font-weight: 600;
+}
+.chart-label {
+  fill: var(--ink-muted);
+  font-size: 12px;
+}
+.chart-normal {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.chart-bar {
+  fill: var(--viz-series);
+}
+.chart-bar-emph {
+  fill: var(--primary-900);
+}
+.chart-line {
+  fill: none;
+  stroke: var(--viz-series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.chart-dot {
+  fill: var(--viz-series);
+  stroke: #fff;
+  stroke-width: 2;
+}
+.chart-dot-emph {
+  fill: var(--primary-900);
+}
+.chart-direct {
+  fill: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.chart-none {
+  fill: var(--ink-faint);
+  font-size: 14px;
+}
+.chart-hit {
+  cursor: default;
+  outline: none;
+}
+.chart-hit:focus-visible rect:first-child {
+  fill: var(--primary-50);
+}
+.chart-tooltip {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+.chart-table {
+  margin-top: var(--space-3);
+  font-size: 0.875rem;
+}
+.chart-table summary {
+  cursor: pointer;
+  color: var(--primary-700);
+  font-weight: 600;
+}
+.chart-table table {
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 960px) {
+  .explore-grid {
+    grid-template-columns: 1fr;
+  }
+  .explore-side {
+    position: static;
+  }
+  .district-search {
+    width: 100%;
+  }
+}

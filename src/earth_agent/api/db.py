@@ -30,6 +30,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     Engine,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -48,6 +49,7 @@ __all__ = [
     "answers",
     "audit",
     "audit_log",
+    "explore_cache",
     "jobs",
     "metadata",
     "normalise_url",
@@ -178,6 +180,23 @@ rate_events = Table(
     Column("key", String(96), nullable=False),
     Column("at", UTCDateTime(), nullable=False),
     Index("ix_rate_events_key_at", "key", "at"),
+)
+
+
+explore_cache = Table(
+    "explore_cache",
+    metadata,
+    #: e.g. ``map:precipitation:month:2025:8`` or ``district:maharashtra/pune``.
+    Column("key", String(160), primary_key=True),
+    #: What the document was built from: the explorer's version, the store's
+    #: newest day and the boundary vintage. A different stamp is a miss, so a
+    #: nightly update can never leave a map showing last week's data as current.
+    Column("stamp", String(160), nullable=False),
+    #: The page's data exactly as the explorer returned it: every figure in it
+    #: is a composed answer's (ADR 0043). A cache of answers, not of numbers.
+    Column("document", JSON, nullable=False),
+    Column("seconds", Float, nullable=False),
+    Column("created_at", UTCDateTime(), nullable=False),
 )
 
 

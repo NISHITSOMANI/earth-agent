@@ -33,6 +33,12 @@ export const IconArrowRight = (p: IconProps) => (
     <path d="M5 12h14M13 6l6 6-6 6" />
   </Icon>
 );
+export const IconMap = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4L15 6.5 9 4Z" />
+    <path d="M9 4v13.5M15 6.5V20" />
+  </Icon>
+);
 export const IconArrowLeft = (p: IconProps) => (
   <Icon {...p}>
     <path d="M19 12H5M11 18l-6-6 6-6" />

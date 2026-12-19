@@ -83,6 +83,7 @@ from earth_agent.agent.refuse import Decision, Outcome
 from earth_agent.data.store import StoreError
 from earth_agent.engine.analysis import AnalysisResult, EngineError, RegionUnresolved, analyse
 from earth_agent.engine.provenance import ProvenanceCard, ProvenanceError, build_provenance
+from earth_agent.engine.source import Source
 from earth_agent.engine.spec import BaselineKind, Operation, Period, Variable
 from earth_agent.engine.units import display_round
 from earth_agent.engine.verify import ConfidenceLevel, VerifyReport, verify
@@ -462,13 +463,15 @@ def _no_number(code: str, message: str) -> Answer:
 _CONFIDENCE_ORDER = (ConfidenceLevel.LOW, ConfidenceLevel.MEDIUM, ConfidenceLevel.HIGH)
 
 
-def _compare_side(spec: Any, period: Period) -> tuple[AnalysisResult, VerifyReport] | Answer:
+def _compare_side(
+    spec: Any, period: Period, source: Source | None = None
+) -> tuple[AnalysisResult, VerifyReport] | Answer:
     """The compared period's result and verification, or the no-number Answer
     that says why it could not be computed - for which the whole comparison
     is withheld: half a comparison is not an answer to it."""
     other_spec = spec.model_copy(update={"period": period})
     try:
-        other = analyse(other_spec)
+        other = analyse(other_spec) if source is None else analyse(other_spec, source=source)
     except (RegionUnresolved, EngineError) as error:
         return _no_number(error.code, f"the period compared with ({period.label}): {error}")
     except StoreError as error:
@@ -482,8 +485,14 @@ def _compare_side(spec: Any, period: Period) -> tuple[AnalysisResult, VerifyRepo
     return other, other_report
 
 
-def compose(decision: Decision) -> Answer:
+def compose(decision: Decision, *, source: Source | None = None) -> Answer:
     """Turn an ``ALLOW`` :class:`~earth_agent.agent.refuse.Decision` into an :class:`Answer`.
+
+    ``source`` is where the engine reads from; the default is the store. The
+    explorer (ADR 0043) passes a :class:`~earth_agent.engine.source.PreloadedSource`
+    so it can compose one answer per district without one store read per
+    window. It changes where rows come from, never what is done with them:
+    the verifier and the number guard below run either way.
 
     Raises :class:`ValueError` for a ``REFUSE``/``CLARIFY`` decision: those
     already carry everything needed to render them, with nothing left to
@@ -498,7 +507,7 @@ def compose(decision: Decision) -> Answer:
     assert spec is not None
 
     try:
-        result = analyse(spec)
+        result = analyse(spec) if source is None else analyse(spec, source=source)
     except RegionUnresolved as error:
         return _no_number(error.code, str(error))
     except EngineError as error:
@@ -525,13 +534,15 @@ def compose(decision: Decision) -> Answer:
     other: AnalysisResult | None = None
     other_report: VerifyReport | None = None
     if decision.compare_period is not None:
-        compared = _compare_side(spec, decision.compare_period)
+        compared = _compare_side(spec, decision.compare_period, source)
         if isinstance(compared, Answer):
             return compared
         other, other_report = compared
 
     try:
-        provenance: ProvenanceCard | None = build_provenance(result)
+        provenance: ProvenanceCard | None = (
+            build_provenance(result) if source is None else build_provenance(result, source)
+        )
         provenance_note = None
     except ProvenanceError as error:
         provenance = None

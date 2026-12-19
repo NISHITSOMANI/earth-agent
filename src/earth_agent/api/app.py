@@ -43,7 +43,7 @@ from earth_agent.agent.service import (
     open_checkpointer,
     store_present,
 )
-from earth_agent.api import answers, auth
+from earth_agent.api import answers, auth, explore
 from earth_agent.api.auth import CurrentUser, User
 from earth_agent.api.db import Database
 from earth_agent.api.errors import ApiError, install_error_handling
@@ -298,4 +298,5 @@ def create_app(
     app.include_router(router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(answers.router, prefix="/api")
+    app.include_router(explore.router, prefix="/api")
     return app

@@ -416,3 +416,43 @@ def test_guard_result_is_frozen_and_reports_every_untraceable_token() -> None:
     assert not result.ok
     assert "8" in result.untraceable
     assert "7" not in result.untraceable
+
+
+class TestANumberInAPlaceName:
+    """North and South 24 Parganas: found by the explorer (ADR 0043), which
+    asked every district at once. Every answer about them was withheld because
+    the guard read the "24" in the name as an untraceable number."""
+
+    def _parganas(self, monkeypatch: pytest.MonkeyPatch) -> Answer:
+        region = _fake_region(
+            label="24 Paraganas North, West Bengal",
+            state="West Bengal",
+            district_ids=("west-bengal/24-paraganas-north",),
+        )
+        result = _fake_scalar_result(
+            operation=Operation.TOTAL, value=100.0, units="mm", region=region
+        )
+        return _answer_for(result, monkeypatch)
+
+    def test_a_district_whose_name_holds_a_number_can_be_answered(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        answer = self._parganas(monkeypatch)
+        assert answer.ok, answer.message
+        assert "24 Paraganas North" in answer.prose
+
+    def test_the_same_number_elsewhere_in_the_sentence_is_still_caught(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        answer = self._parganas(monkeypatch)
+        bad = replace(answer, prose=answer.prose + " It rained on 24 days.")
+        result = check_number_provenance(bad)
+        assert not result.ok
+        assert result.untraceable == ("24",)
+
+    def test_only_the_exact_name_is_exempt(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        answer = self._parganas(monkeypatch)
+        bad = replace(
+            answer, prose=answer.prose.replace("24 Paraganas North", "25 Paraganas North")
+        )
+        assert not check_number_provenance(bad).ok
