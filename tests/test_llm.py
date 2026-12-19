@@ -100,6 +100,32 @@ class TestOpenAICompatBackend:
         assert bodies[1]["response_format"] == {"type": "json_object"}
         assert json.dumps(SCHEMA) in bodies[1]["messages"][0]["content"]
 
+    def test_an_overloaded_service_is_retried_once(self) -> None:
+        calls: list[int] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            if len(calls) == 1:
+                return httpx.Response(503, json={"error": "overloaded"})
+            return httpx.Response(200, json=_openai_reply('{"question": "ok"}'))
+
+        backend = _backend(handler)
+        backend.retry_after_s = 0
+        assert backend.chat_json("s", "u", SCHEMA, max_tokens=10) == {"question": "ok"}
+        assert len(calls) == 2
+
+    def test_a_service_still_down_after_the_retry_is_none(self) -> None:
+        calls: list[int] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(1)
+            return httpx.Response(503, json={"error": "overloaded"})
+
+        backend = _backend(handler)
+        backend.retry_after_s = 0
+        assert backend.chat_json("s", "u", SCHEMA, max_tokens=10) is None
+        assert len(calls) == 2
+
     def test_a_limit_is_raised_not_swallowed(self) -> None:
         backend = _backend(lambda request: httpx.Response(429, json={"error": "rate limit"}))
         with pytest.raises(RateLimited):
@@ -108,7 +134,6 @@ class TestOpenAICompatBackend:
     @pytest.mark.parametrize(
         "response",
         [
-            httpx.Response(500, json={}),
             httpx.Response(200, json={"choices": []}),
             httpx.Response(200, json=_openai_reply("no json here")),
             httpx.Response(200, text="<html>"),

@@ -43,6 +43,9 @@ __all__ = ["Backend", "Chain", "OllamaBackend", "OpenAICompatBackend", "parse_js
 
 log = logging.getLogger(__name__)
 
+#: HTTP statuses that mean "temporarily unavailable" rather than "no".
+_TRANSIENT = frozenset({500, 502, 503, 504})
+
 _FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$", re.IGNORECASE)
 
 
@@ -151,8 +154,16 @@ class OpenAICompatBackend:
     def name(self) -> str:
         return f"{self.model} ({self.provider})"
 
+    #: Seconds before the one retry of a temporarily unavailable service.
+    retry_after_s: float = 1.0
+
     def _post(self, client: httpx.Client, body: dict[str, Any]) -> httpx.Response:
         response = client.post("/chat/completions", json=body)
+        if response.status_code in _TRANSIENT:
+            # "Overloaded, try again": seen from Gemini's free tier on the
+            # first live run. One quick retry before giving the turn away.
+            time.sleep(self.retry_after_s)
+            response = client.post("/chat/completions", json=body)
         if response.status_code == 429:
             raise RateLimited(self.name)
         return response
