@@ -124,6 +124,10 @@ also set, the model picks which extra figures help (wettest day, compared with n
 app fills in, so no number ever comes from the model. It adds roughly 25-35 s per answer on a laptop
 CPU. See [ADR 0038](docs/decisions/0038-ai-written-report-app-fills-every-number.md).
 
+**Online, the model runs on the project's own free server** (Oracle Cloud Always Free, behind an HTTPS
+gateway with a token). Setup and checks: [`deploy/model-server/`](deploy/model-server/README.md),
+[ADR 0041](docs/decisions/0041-model-server-on-oracle-always-free.md).
+
 Interactive API docs are at `/api/docs`. Settings are environment variables prefixed `EARTH_AGENT_API_`
 (see [`src/earth_agent/api/settings.py`](src/earth_agent/api/settings.py)); the job model is described in
 [ADR 0031](docs/decisions/0031-api-job-model-and-the-one-door-into-the-agent.md).

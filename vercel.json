@@ -7,7 +7,7 @@
   ],
   "functions": {
     "api/index.py": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "includeFiles": "src/earth_agent/**",
       "excludeFiles": "{src/earth_agent/**/__pycache__/**,**/*.pyc}"
     }

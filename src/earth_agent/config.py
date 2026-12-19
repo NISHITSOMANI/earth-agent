@@ -13,7 +13,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from earth_agent.paths import REPO_ROOT
@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # Default points at a local Ollama server. Confirmed present on the dev
     # machine; the model tag is decided by the P0-07 bake-off.
     ollama_base_url: str = Field(default="http://localhost:11434")
+    #: ADR 0041: the bearer token a remote model server (the Oracle Cloud
+    #: server in ``deploy/model-server/``) requires. Sent only over HTTPS, or
+    #: to localhost - see :func:`earth_agent.agent.model_http.auth_headers`.
+    ollama_api_key: SecretStr | None = Field(default=None)
     planner_model: str = Field(default="qwen2.5:3b-instruct")
     #: ADR 0037: the Ollama model that rewords a question the rule parser
     #: could not read, for the user to confirm. Unset (or empty) turns the

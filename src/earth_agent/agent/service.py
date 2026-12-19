@@ -305,6 +305,7 @@ def default_rewriter() -> Callable[[str], str | None] | None:
         settings.ollama_base_url,
         settings.rewrite_model,
         timeout_s=settings.rewrite_timeout_seconds,
+        api_key=_model_key(settings),
     )
 
 
@@ -326,7 +327,14 @@ def default_reporter() -> Any:
         settings.ollama_base_url,
         settings.report_model,
         timeout_s=settings.report_timeout_seconds,
+        api_key=_model_key(settings),
     )
+
+
+def _model_key(settings: Any) -> str | None:
+    """The remote model server's token (ADR 0041), or ``None`` for a local Ollama."""
+    secret = settings.ollama_api_key
+    return secret.get_secret_value() if secret is not None else None
 
 
 @contextlib.contextmanager

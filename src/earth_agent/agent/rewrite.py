@@ -35,6 +35,8 @@ from collections.abc import Callable
 
 import httpx
 
+from earth_agent.agent.model_http import auth_headers
+
 __all__ = [
     "REWRITABLE_CODES",
     "Rewriter",
@@ -126,6 +128,7 @@ def ollama_rewriter(
     *,
     timeout_s: float = 60.0,
     transport: httpx.BaseTransport | None = None,
+    api_key: str | None = None,
 ) -> Rewriter:
     """A :data:`Rewriter` backed by a local Ollama server.
 
@@ -152,13 +155,15 @@ def ollama_rewriter(
             "options": {"temperature": 0, "num_predict": 120},
         }
         try:
-            with httpx.Client(timeout=timeout, transport=transport) as client:
+            headers = auth_headers(base_url, api_key)
+            with httpx.Client(timeout=timeout, transport=transport, headers=headers) as client:
                 response = client.post(f"{base_url.rstrip('/')}/api/chat", json=body)
                 response.raise_for_status()
                 content = response.json()["message"]["content"]
             proposed = json.loads(content)["question"]
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
-            # Down, slow, or malformed: the rewrite is an offer, never a
+            # Down, slow, malformed, or an insecure URL (InsecureModelURL is a
+            # ValueError): the rewrite is an offer, never a
             # requirement - the original refusal stands.
             log.warning("rewrite unavailable (%s): %s", type(error).__name__, error)
             return None

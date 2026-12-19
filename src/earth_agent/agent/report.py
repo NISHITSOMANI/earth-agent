@@ -60,6 +60,7 @@ from typing import Any, Protocol
 import httpx
 
 from earth_agent.agent.compose import Answer, ChartPoint, canonical_fact_text, compose
+from earth_agent.agent.model_http import auth_headers
 from earth_agent.agent.refuse import Decision, Outcome
 from earth_agent.engine.spec import BaselineSpec, Operation, QuerySpec, Variable
 
@@ -798,6 +799,7 @@ def _ollama_json(
     num_predict: int,
     timeout_s: float,
     transport: httpx.BaseTransport | None,
+    api_key: str | None = None,
 ) -> dict[str, Any] | None:
     body = {
         "model": model,
@@ -812,8 +814,13 @@ def _ollama_json(
         ],
     }
     try:
+        # InsecureModelURL is a ValueError: refused like any other failure.
+        headers = auth_headers(base_url, api_key)
         with httpx.Client(
-            base_url=base_url, timeout=httpx.Timeout(timeout_s, connect=3.0), transport=transport
+            base_url=base_url,
+            timeout=httpx.Timeout(timeout_s, connect=3.0),
+            transport=transport,
+            headers=headers,
         ) as client:
             response = client.post("/api/chat", json=body)
             response.raise_for_status()
@@ -830,6 +837,7 @@ class _OllamaReportModel:
     timeout_s: float
     transport: httpx.BaseTransport | None = None
     name: str = field(default="")
+    api_key: str | None = field(default=None, repr=False)
 
     def plan(self, brief: dict[str, Any]) -> list[str] | None:
         names = [option["name"] for option in brief["options"]]
@@ -849,6 +857,7 @@ class _OllamaReportModel:
             num_predict=60,
             timeout_s=self.timeout_s,
             transport=self.transport,
+            api_key=self.api_key,
         )
         chosen = (reply or {}).get("analyses")
         return (
@@ -865,6 +874,7 @@ class _OllamaReportModel:
             num_predict=450,
             timeout_s=self.timeout_s,
             transport=self.transport,
+            api_key=self.api_key,
         )
 
 
@@ -874,9 +884,11 @@ def ollama_report_model(
     *,
     timeout_s: float = 120.0,
     transport: httpx.BaseTransport | None = None,
+    api_key: str | None = None,
 ) -> ReportModel:
-    """A :class:`ReportModel` backed by a local Ollama server (ADR 0007's runtime settings)."""
-    return _OllamaReportModel(base_url, model, timeout_s, transport, name=model)
+    """A :class:`ReportModel` backed by an Ollama server (ADR 0007's runtime settings):
+    the local one, or the project's own remote one with its token (ADR 0041)."""
+    return _OllamaReportModel(base_url, model, timeout_s, transport, name=model, api_key=api_key)
 
 
 # --- the entry point -------------------------------------------------------------------------
