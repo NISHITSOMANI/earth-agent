@@ -1,13 +1,11 @@
-import { useCallback, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useRef, useState, type FormEvent } from "react";
+import { useLocation } from "react-router-dom";
 
 import { IconArrowRight, IconDroplet, IconShield, IconSparkle, IconThermometer } from "../components/icons";
-import { JobCard } from "../components/JobCard";
 import { Button, ButtonLink, Card, Notice } from "../components/ui";
-import { ApiError, newRequestId, submitWithRetry, type Job } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ANSWERABLE_EXAMPLES } from "../lib/examples";
-import { useWake } from "../lib/wake";
+import { useAsk } from "../lib/useAsk";
 
 const MAX_CHARS = 500;
 
@@ -20,47 +18,15 @@ function exampleIcon(example: string) {
 }
 
 export function AskPage() {
-  const { user, quota, loading, refresh } = useAuth();
-  const wake = useWake();
-  const [slow, setSlow] = useState(false);
-  const navigate = useNavigate();
-  const [question, setQuestion] = useState("");
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [sending, setSending] = useState<string | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
+  const { user, quota, loading } = useAuth();
+  const { ask, sending, slow, error, wakeState } = useAsk();
+  const location = useLocation();
+  // "New question" from a question page may bring a question to start from.
+  const [question, setQuestion] = useState(() => {
+    const state = location.state as { question?: unknown } | null;
+    return typeof state?.question === "string" ? state.question : "";
+  });
   const inputRef = useRef<HTMLTextAreaElement>(null);
-
-  const ask = useCallback(
-    async (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed) return;
-      setError(null);
-      setSending(trimmed);
-      setSlow(false);
-      const slowTimer = window.setTimeout(() => setSlow(true), 1500);
-      try {
-        // Typed while the server was waking? Queue it until it answers (P4-12).
-        await wake.whenAwake();
-        const job = await submitWithRetry(trimmed, newRequestId());
-        setJobs((current) => [job, ...current]);
-        setQuestion("");
-      } catch (caught) {
-        const apiError = caught instanceof ApiError ? caught : new ApiError(0, "unknown", "could not send the question");
-        if (apiError.code === "not_signed_in") {
-          navigate("/login", { state: { from: "/" } });
-          return;
-        }
-        setError(apiError);
-      } finally {
-        window.clearTimeout(slowTimer);
-        setSending(null);
-        void refresh().catch(() => undefined);
-      }
-    },
-    [navigate, refresh, wake],
-  );
-
-  const onSettled = useCallback(() => void refresh().catch(() => undefined), [refresh]);
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -175,10 +141,10 @@ export function AskPage() {
         </ul>
       </section>
 
-      {sending || jobs.length > 0 ? (
+      {sending ? (
         <section aria-labelledby="results-title" className="results">
           <h2 id="results-title" className="section-title">
-            Your questions
+            Your question
           </h2>
           {sending ? (
             <Card aria-label="Sending" className="job-card">
@@ -188,7 +154,7 @@ export function AskPage() {
               </p>
               <p className="row" role="status">
                 <span className="spinner" aria-hidden="true" />{" "}
-                {wake.state !== "awake"
+                {wakeState !== "awake"
                   ? "Queued - it will be sent as soon as the server is awake."
                   : slow
                     ? "Still sending - the server may be waking up from idle; this can take up to a minute."
@@ -196,9 +162,6 @@ export function AskPage() {
               </p>
             </Card>
           ) : null}
-          {jobs.map((job) => (
-            <JobCard key={job.id} initial={job} onSettled={onSettled} onAsk={(q) => void ask(q)} />
-          ))}
         </section>
       ) : null}
     </div>

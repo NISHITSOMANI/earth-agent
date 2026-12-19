@@ -172,6 +172,43 @@ describe("the chat UI (P4-06)", () => {
     expect(screen.queryByText(/Confidence/)).not.toBeInTheDocument();
   });
 
+  it("opens every question on its own page, never stacked under an earlier one", async () => {
+    const second = "Average temperature in Jaipur in May 2024?";
+    let submits = 0;
+    fakeApi((method, url, body) => {
+      if (url === "/api/auth/me") return signedIn;
+      if (method === "POST" && url === "/api/jobs") {
+        submits += 1;
+        const question = (body as { question: string }).question;
+        return { status: 202, body: job({ id: `job-${submits}`, question, answer_id: `job-${submits}.1` }) };
+      }
+      return undefined;
+    });
+    renderAt("/", <App />);
+    await askQuestion();
+    expect(await screen.findByRole("article", { name: /Surat district/ })).toBeInTheDocument();
+    // The question page has no composer: a new question starts on a fresh page.
+    expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: /Ask a new question/ }));
+    expect(await screen.findByLabelText("Your question")).toHaveValue("");
+    expect(screen.queryByRole("article", { name: /Surat district/ })).not.toBeInTheDocument();
+    await askQuestion(second);
+    expect(await screen.findByRole("article", { name: /Jaipur/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("article", { name: /^Question:/ })).toHaveLength(1);
+    expect(screen.queryByText(/Surat district/)).not.toBeInTheDocument();
+  });
+
+  it("reopens a question from its own address, as it is now", async () => {
+    const { calls } = fakeApi((method, url) => {
+      if (url === "/api/auth/me") return signedIn;
+      if (method === "GET" && url === "/api/jobs/job-7") return { status: 200, body: job({ id: "job-7" }) };
+      return undefined;
+    });
+    renderAt("/questions/job-7", <App />);
+    expect(await screen.findByText(ANSWER.prose)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "GET" && c.url === "/api/jobs/job-7")).toBe(true);
+  });
+
   it("shows the remaining quota and invites a signed-out visitor to sign in", async () => {
     fakeApi((_method, url) => (url === "/api/auth/me" ? signedIn : undefined));
     const { unmount } = renderAt("/", <App />);

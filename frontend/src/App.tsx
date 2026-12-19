@@ -6,6 +6,7 @@ import { AskPage } from "./pages/AskPage";
 import { LoginPage, LogoutPage, SignupPage } from "./pages/AuthPages";
 import { HistoryPage } from "./pages/HistoryPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { QuestionPage } from "./pages/QuestionPage";
 import { SharedAnswerPage } from "./pages/SharedAnswerPage";
 import { StatusPage } from "./pages/StatusPage";
 
@@ -23,6 +24,7 @@ export function App() {
       <Route path="signout" element={<Navigate to="/logout" replace />} />
       <Route element={<Layout />}>
         <Route index element={<AskPage />} />
+        <Route path="questions/:jobId" element={<QuestionPage />} />
         <Route path="history" element={<HistoryPage />} />
         <Route path="answers/:answerId" element={<AnswerPage />} />
         <Route path="a/:slug" element={<SharedAnswerPage />} />

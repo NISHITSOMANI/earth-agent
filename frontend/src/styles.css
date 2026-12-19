@@ -2059,3 +2059,19 @@ blockquote.rewrite {
     border: 1px solid ButtonText;
   }
 }
+
+/* --- One question per page ------------------------------------------------------------ */
+
+.question-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.question-page .breadcrumb {
+  margin-bottom: 0;
+}
+.question-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
